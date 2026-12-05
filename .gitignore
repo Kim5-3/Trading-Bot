@@ -4,7 +4,7 @@ __pycache__/
 .env
 data/
 site/
-research/
+/research/
 goldbot.log
 .pytest_cache/
 *.csv

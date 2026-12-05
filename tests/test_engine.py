@@ -36,8 +36,25 @@ def no_network(monkeypatch):
 def test_market_state():
     assert market_state(WED) == "open"
     assert market_state(datetime(2026, 11, 28, 12, tzinfo=timezone.utc)) == "closed"    # Saturday
-    assert market_state(datetime(2026, 11, 29, 22, 30, tzinfo=timezone.utc)) == "open"  # Sunday evening
-    assert market_state(datetime(2026, 11, 25, 21, 30, tzinfo=timezone.utc)) == "break"
+    # New York time, so the UTC hours move with daylight saving (EST in November: UTC-5)
+    assert market_state(datetime(2026, 11, 29, 22, 30, tzinfo=timezone.utc)) == "closed"  # Sun 17:30 ET
+    assert market_state(datetime(2026, 11, 29, 23, 30, tzinfo=timezone.utc)) == "open"    # Sun 18:30 ET
+    assert market_state(datetime(2026, 11, 25, 22, 30, tzinfo=timezone.utc)) == "break"   # Wed 17:30 ET
+    assert market_state(datetime(2026, 7, 22, 21, 30, tzinfo=timezone.utc)) == "break"    # EDT: UTC-4
+    assert market_state(datetime(2026, 11, 27, 21, 30, tzinfo=timezone.utc)) == "open"    # Fri 16:30 ET
+
+
+def test_clean_candles_drops_weekend_and_bad_bars():
+    import pandas as pd
+    from goldbot.datasource import clean_candles
+    times = pd.to_datetime(["2026-12-04 21:00", "2026-12-04 22:00", "2026-12-05 03:00", "2026-12-06 22:00",
+                            "2026-12-06 23:00", "2026-12-07 00:00"], utc=True)
+    df = pd.DataFrame({"time": times, "open": [10, 10, 10, 10, 10, 10], "high": [11, 10, 10, 10, 11, 9],
+                       "low": [9, 10, 10, 10, 9, 8], "close": [10, 10, 10, 10, 10, 8.5]})
+    out, removed = clean_candles(df, "H1")
+    # Fri 16:00 ET kept; Fri 17:00 ET, Sat, Sun 17:00 ET dropped; Sun 18:00 ET kept; high < open dropped
+    assert list(out["time"].dt.hour) == [21, 23]
+    assert removed == {"weekend": 3, "invalid_ohlc": 1}
 
 
 def test_run_once_writes_valid_app_files(tmp_path):
@@ -121,3 +138,30 @@ def test_backtest_has_no_lookahead():
     rows = simulate(ind_b, bars_b, "M15", s, spec, None, {"min_score": 3, "require_htf_agreement": False})
     for r in rows:
         assert r["outcome"] in ("WIN", "LOSS", "EXPIRED") and r["r_multiple"] is not None
+
+
+def test_forward_test_tracks_without_alerts_and_closes(tmp_path, monkeypatch):
+    monkeypatch.setitem(engine_mod.SETUPS, "Volatility squeeze breakout", lambda a, r: ("BUY", None))
+    s, src, db, n, eng = make(tmp_path, track_require_htf=False, min_score=6)
+    eng.run_once(WED)
+    eng.run_once(WED + timedelta(minutes=15))          # same H1 candle: no duplicate
+    rows = db.tracked()
+    assert len(rows) == 1 and rows[0]["timeframe"] == "H1" and rows[0]["outcome"] == "OPEN"
+    assert rows[0]["sl"] < rows[0]["entry"] < rows[0]["tp"]
+    assert not any("squeeze" in m.lower() or "tracking" in m.lower() for m in n.sent)  # never alerted
+    later = WED + timedelta(days=2, hours=2)            # Friday, past the 48-candle expiry
+    src.now = later
+    eng.run_once(later)
+    closed = db.tracked("id=?", (rows[0]["id"],))[0]
+    assert closed["outcome"] in ("WIN", "LOSS", "EXPIRED") and closed["r_multiple"] is not None
+    rep = json.loads((tmp_path / "data" / "tracking.json").read_text(encoding="utf-8"),
+                     parse_constant=lambda c: pytest.fail(c))
+    assert rep["setups"]["Volatility squeeze breakout"]["stats"]["closed"] >= 1
+
+
+def test_tracking_config_validation():
+    from goldbot.config import Settings, validate
+    with pytest.raises(ValueError):
+        validate(Settings(track_setups=["Holy grail"]))
+    with pytest.raises(ValueError):
+        validate(Settings(track_timeframes=["H4"]))

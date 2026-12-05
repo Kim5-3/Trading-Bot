@@ -21,9 +21,9 @@ import numpy as np
 import pandas as pd
 
 from . import events as ev
-from .backtest import compare, precompute
+from .backtest import compare, precompute, simulate
 from .config import HIGHER_TF, ROOT, TIMEFRAME_MINUTES, load_env, load_settings, secret
-from .datasource import build_source
+from .datasource import DataSourceError, build_source, clean_candles
 from .engine import _clean, write_json
 from .evaluator import evaluate
 from .indicators import add_indicators, regime
@@ -46,6 +46,9 @@ def load_cached(tf: str) -> pd.DataFrame | None:
         return None
     df = pd.read_csv(p)
     df["time"] = pd.to_datetime(df["time"], utc=True)
+    df, removed = clean_candles(df, tf)
+    if any(removed.values()):
+        print(f"{tf}: removed {removed} before use")
     return df
 
 
@@ -54,14 +57,20 @@ def cmd_history(source, s, tf: str, bars: int) -> pd.DataFrame:
     frames, end = [], None
     remaining = bars
     while remaining > 0:
-        df = source.candles(tf, min(remaining, 5000), end_date=end)
-        if df.empty:
+        want = min(remaining, 5000)
+        try:
+            df = source.candles(tf, want, end_date=end)
+        except DataSourceError as exc:
+            print(f"{tf}: stopped paging ({exc})")
             break
-        frames.append(df)
-        remaining -= len(df)
-        if len(df) < min(remaining + len(df), 5000):
+        raw = getattr(source, "last_raw_count", len(df))        # rows sent, before weekend cleaning
+        first = getattr(source, "last_raw_first", df["time"].iloc[0] if len(df) else None)
+        if len(df):
+            frames.append(df)
+        remaining -= raw
+        if raw < want or first is None:
             break  # no more history
-        end = (df["time"].iloc[0] - pd.Timedelta(seconds=1)).strftime("%Y-%m-%d %H:%M:%S")
+        end = (first - pd.Timedelta(seconds=1)).strftime("%Y-%m-%d %H:%M:%S")
     old = load_cached(tf)
     allf = pd.concat(([old] if old is not None else []) + frames)
     allf = allf.drop_duplicates("time").sort_values("time").reset_index(drop=True)
@@ -81,6 +90,32 @@ def _need(tf):
     return df
 
 
+def precompute_cached(df, tf, htf, keep_all=False):
+    """precompute() with a disk cache keyed by the data AND the analysis source code, so a change to
+    any analysis module or to the candles forces a fresh run (never stale results)."""
+    import hashlib
+    import pickle
+    h = hashlib.sha256()
+    h.update(pd.util.hash_pandas_object(df[["time", "open", "high", "low", "close"]], index=False).values.tobytes())
+    if htf is not None:
+        h.update(pd.util.hash_pandas_object(htf[["time", "open", "high", "low", "close"]], index=False).values.tobytes())
+    for mod in ("signals", "structure", "patterns", "chartpatterns", "indicators", "backtest"):
+        h.update((ROOT / "goldbot" / f"{mod}.py").read_bytes())
+    h.update(f"{tf}{keep_all}".encode())
+    path = ROOT / "research" / "cache" / f"pre_{tf}_{h.hexdigest()[:16]}.pkl"
+    if path.exists():
+        with path.open("rb") as f:
+            return pickle.load(f)
+    print(f"Analysing {len(df)} {tf} candles (cached afterwards)...")
+    res = precompute(df, tf, htf, progress=lambda i, n: print(f"  {i}/{n}"), keep_all=keep_all)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for old in path.parent.glob(f"pre_{tf}_*.pkl"):
+        old.unlink()
+    with path.open("wb") as f:
+        pickle.dump(res, f)
+    return res
+
+
 def _events_list(s, now):
     events, status = ev.refresh(ROOT / "research" / "events_cache.json", ROOT / "events.yaml", now, max_age_hours=24)
     return events, status
@@ -90,15 +125,78 @@ def cmd_compare(s, spec, tf):
     df = _need(tf)
     htf = load_cached(HIGHER_TF[tf])
     events, _ = _events_list(s, datetime.now(timezone.utc))
-    print(f"Analysing {len(df)} {tf} candles (this takes a while)...")
-    ind, bars = precompute(df, tf, htf, progress=lambda i, n: print(f"  {i}/{n}"))
-    report = compare(ind, bars, tf, s, spec, events)
+    fine = load_cached("M5")
+    if fine is not None:
+        print(f"Fills and exits on {len(fine)} M5 candles ({fine['time'].iloc[0]} -> {fine['time'].iloc[-1]})")
+    ind, all_bars = precompute_cached(df, tf, htf, keep_all=True)
+    bars = [b for b in all_bars if max(b.a.bull_score, b.a.bear_score) >= 3 or b.a.blockers]
+    report = compare(ind, bars, tf, s, spec, events, fine)
     write_json(ROOT / "site" / "data" / f"backtest_{tf}.json", _clean(report))
     print(json.dumps(_clean({k: report[k] for k in ("period", "variants_tested", "chosen", "final_test", "verdict")}), indent=1))
     for name, v in report["variants"].items():
         t, va = v["train"], v["validation"]
         print(f"  {name:38s} train n={t['closed']:4d} E={t['expectancy_r']}  | valid n={va['closed']:4d} "
               f"E={va['expectancy_r']} WR={va['win_rate']}%")
+    wf = report["walk_forward"]
+    for f in wf["folds"]:
+        r = f["result"]
+        print(f"  WF fold {f['fold']}: chose {f['chosen']}  n={r['closed']} E={r['expectancy_r']}")
+    c = wf["combined_out_of_sample"]
+    print(f"  WF combined out-of-sample: n={c['closed']} E={c['expectancy_r']} CI={c['expectancy_ci95']} p={c['p_value']}")
+    for k, v in report["entry_delay_test"]["results"].items():
+        print(f"  delay {k:7s} n={v['closed']} E={v['expectancy_r']} WR={v['win_rate']}%")
+    return report
+
+
+def cmd_strategies(s, spec, tf):
+    """Each setup in goldbot/setups.py ALONE, with and without the higher-timeframe filter.
+    Candidates = positive expectancy on BOTH train and validation with >= 30 trades each, decided before
+    the final test is looked at. The final test is then reported for candidates only."""
+    from .backtest import MIN_SELECT_TRADES, by_split, split_bounds, walk_forward
+    from .performance import performance
+    from .setups import SETUPS, add_context
+    df = _need(tf)
+    htf = load_cached(HIGHER_TF[tf])
+    events, _ = _events_list(s, datetime.now(timezone.utc))
+    fine = load_cached("M5")
+    ind, bars = precompute_cached(df, tf, htf, keep_all=True)
+    ctx = add_context(ind, tf).to_dict("records")
+    bounds = split_bounds(ind)
+    out, every = {}, {}
+    for name, fn in SETUPS.items():
+        for htf_on in (True, False):
+            key = f"{name} | {'with' if htf_on else 'without'} HTF filter"
+            rows = simulate(ind, bars, tf, s, spec, events, {"require_htf_agreement": htf_on}, fine, setup=fn, ctx=ctx)
+            parts = by_split(rows, bounds)
+            tr, va = stats(parts["train"]), stats(parts["validation"])
+            cand = all(x["closed"] >= MIN_SELECT_TRADES and (x["expectancy_r"] or 0) > 0 for x in (tr, va))
+            pv = performance(parts["train"] + parts["validation"])
+            out[key] = {"setup": name, "rule": (fn.__doc__ or "").strip(), "htf_filter": htf_on,
+                        "train": tr, "validation": va, "candidate": cand,
+                        "final_test": stats(parts["test"]) if cand else None,
+                        "by_session": pv["by_session"], "by_regime": pv["by_regime"],
+                        "by_direction": pv["by_direction"]}
+            every[key] = rows
+            ft = out[key]["final_test"]
+            print(f"  {key:62s} train n={tr['closed']:4d} E={tr['expectancy_r']!s:7s} | valid n={va['closed']:4d} "
+                  f"E={va['expectancy_r']!s:7s} WR={va['win_rate']}%" +
+                  (f"  ** TEST n={ft['closed']} E={ft['expectancy_r']} CI={ft['expectancy_ci95']}" if ft else ""))
+    wf = walk_forward(every, ind)
+    report = {"timeframe": tf, "bars": len(ind),
+              "period": [ind["time"].iloc[0].isoformat(), ind["time"].iloc[-1].isoformat()],
+              "split": {k: [lo.isoformat(), hi.isoformat()] for k, (lo, hi) in bounds.items()},
+              "method": ("each setup traded alone; entry 5 min after the signal candle on M5 candles; stop beyond the "
+                         "setup's own anchor (1-3 ATR); target 1:2; spread, slippage, commission; SL+TP same candle = loss"),
+              "candidate_rule": f">= {MIN_SELECT_TRADES} trades and positive expectancy on BOTH train and validation",
+              "setups": out, "walk_forward": wf,
+              "warning": (f"{len(out)} combinations tested: some will look good by chance. Only candidates' final-test "
+                          "results count, and only if their 95% range is above zero.")}
+    write_json(ROOT / "site" / "data" / f"strategies_{tf}.json", _clean(report))
+    c = wf["combined_out_of_sample"]
+    print(f"  WF (choose best setup on earlier data, test next block): n={c['closed']} E={c['expectancy_r']} "
+          f"CI={c['expectancy_ci95']} p={c['p_value']}")
+    for f in wf["folds"]:
+        print(f"    fold {f['fold']}: {f['chosen']}  n={f['result']['closed']} E={f['result']['expectancy_r']}")
     return report
 
 
@@ -204,7 +302,7 @@ def cmd_events(s, tf):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", choices=["history", "compare", "patterns", "events"])
+    p.add_argument("command", choices=["history", "compare", "strategies", "patterns", "events"])
     p.add_argument("--tf", default="M15")
     p.add_argument("--bars", type=int, default=20000)
     p.add_argument("--demo", action="store_true", help="synthetic data (pipeline test only)")
@@ -222,7 +320,7 @@ def main(argv=None):
             cmd_history(source, s, HIGHER_TF[tf], max(1000, args.bars // (TIMEFRAME_MINUTES[HIGHER_TF[tf]] // TIMEFRAME_MINUTES[tf])))
         return
     spec = source.symbol_spec()
-    {"compare": lambda: cmd_compare(s, spec, tf), "patterns": lambda: cmd_patterns(s, spec, tf),
+    {"compare": lambda: cmd_compare(s, spec, tf), "strategies": lambda: cmd_strategies(s, spec, tf), "patterns": lambda: cmd_patterns(s, spec, tf),
      "events": lambda: cmd_events(s, tf)}[args.command]()
 
 

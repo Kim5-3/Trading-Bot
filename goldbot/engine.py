@@ -25,6 +25,7 @@ from .indicators import MIN_BARS, add_indicators
 from .notifier import Notifier, format_signal
 from .performance import performance, stats
 from .risk import (NO_TRADE_COUNT, NO_TRADE_DAILY, NO_TRADE_EVENT, NO_TRADE_STREAK, OK, net_r, plan_trade)
+from .setups import SETUPS, add_context
 from .signals import analyze, htf_trend, quality_filters
 
 log = logging.getLogger(__name__)
@@ -43,11 +44,13 @@ class MemoryLog(logging.Handler):
 
 
 def market_state(now: datetime) -> str:
-    """Approximate spot-gold hours (UTC): closed Fri 21:00 -> Sun 22:00, daily break 21:00-22:00."""
-    wd, h = now.weekday(), now.hour
-    if (wd == 4 and h >= 21) or wd == 5 or (wd == 6 and h < 22):
+    """Spot-gold hours in New York time (daylight saving handled): closed Fri 17:00 -> Sun 18:00,
+    daily break 17:00-18:00."""
+    et = pd.Timestamp(now).tz_convert("America/New_York")
+    wd, h = et.weekday(), et.hour
+    if (wd == 4 and h >= 17) or wd == 5 or (wd == 6 and h < 18):
         return "closed"
-    if h == 21:
+    if h == 17:
         return "break"
     return "open"
 
@@ -178,7 +181,17 @@ class Engine:
                 status["timeframes"][tf] = {"error": f"{type(exc).__name__}: {exc}"}
                 status["errors"].append(f"{tf}: {exc}")
 
+        for tf in s.track_timeframes:
+            try:
+                self._track(tf, get, tick, spec, now, risk_ev)
+            except DataSourceError:
+                raise
+            except Exception as exc:  # the forward test must never break live signals
+                log.exception("Tracking failed for %s", tf)
+                status["errors"].append(f"Tracking {tf}: {exc}")
+
         self._evaluate_open(eval_df, get, now)
+        self._evaluate_tracked(eval_df, get, now)
         status["requests_used"] = getattr(self.source, "requests_made", None)
 
     def _account_block(self, now, risk_ev) -> str | None:
@@ -314,6 +327,64 @@ class Engine:
                 self.notifier.send(f"{what}\n{sig['direction']} {sig['timeframe']} #{sig['id']} · exit ~{out.exit_price:.2f} "
                                    f"({r:+.2f}R after costs)")
 
+    # ================================================================ forward test (no alerts)
+    def _track(self, tf, get, tick, spec, now, risk_ev):
+        """Records research-candidate setups on the just-closed candle, exactly as researched
+        (setups.py rule, HTF filter, no news window, 1:2 target, 1-3 ATR stop). Never alerts."""
+        s = self.s
+        closed = closed_only(get(tf), tf, now)
+        if len(closed) < MIN_BARS:
+            return
+        close_time = pd.Timestamp(closed["time"].iloc[-1]) + pd.Timedelta(minutes=TIMEFRAME_MINUTES[tf])
+        if (pd.Timestamp(now) - close_time).total_seconds() / 60 > s.max_signal_delay_minutes:
+            return  # only a candle that just closed (same freshness rule as live signals)
+        ind = add_indicators(closed)
+        htf = HIGHER_TF[tf]
+        a = analyze(ind, tf, add_indicators(closed_only(get(htf), htf, now)), htf, require_htf=False,
+                    abnormal_range_atr=s.abnormal_range_atr)
+        if any("Abnormal" in b for b in a.blockers) or risk_ev.blocking:
+            return
+        row = add_context(ind, tf).iloc[-1].to_dict()
+        for name in s.track_setups:
+            hit = SETUPS[name](a, row)
+            if not hit:
+                continue
+            d, anchor = hit
+            against = (d == "BUY" and a.htf_trend == "bearish") or (d == "SELL" and a.htf_trend == "bullish")
+            if s.track_require_htf and (against or a.htf_trend == "unknown"):
+                continue
+            if any(o["direction"] == d for o in self.db.tracked("outcome='OPEN' AND setup=? AND timeframe=?", (name, tf))):
+                continue  # one open trade per setup, timeframe and direction (as in the backtest)
+            plan = plan_trade(d, tick.bid, tick.ask, float(row["atr"]), spec, s, 10_000.0,
+                              anchor if anchor is not None and math.isfinite(anchor) else None)
+            if plan.status == "INVALID":
+                continue
+            expires = now + timedelta(minutes=TIMEFRAME_MINUTES[tf] * s.signal_expiry_candles)
+            rid = self.db.insert_tracked({
+                "setup": name, "created_at": now.isoformat(timespec="seconds"), "timeframe": tf,
+                "candle_time": a.candle_time, "direction": d, "htf_trend": a.htf_trend, "regime": a.regime,
+                "session": session_of(now), "entry": plan.entry, "sl": plan.sl, "tp": plan.tp,
+                "spread": plan.spread, "slippage": s.slippage, "commission_per_lot": s.commission_per_lot,
+                "entry_time": now.isoformat(timespec="seconds"), "expires_at": expires.isoformat(timespec="seconds")})
+            if rid:
+                log.info("Tracking %s %s %s #%s (forward test, no alert)", name, tf, d, rid)
+
+    def _evaluate_tracked(self, eval_df, get, now):
+        spec = self.source.symbol_spec()
+        for tr in self.db.tracked("outcome='OPEN'"):
+            entry_time = datetime.fromisoformat(tr["entry_time"])
+            df, mins = eval_df, TIMEFRAME_MINUTES[self.s.eval_timeframe]
+            if df.empty or pd.Timestamp(df["time"].iloc[0]) > pd.Timestamp(entry_time):
+                df, mins = get(tr["timeframe"]), TIMEFRAME_MINUTES[tr["timeframe"]]
+            out = evaluate(tr["direction"], tr["sl"], tr["tp"], tr["spread"] or 0.0, df, mins, entry_time,
+                           datetime.fromisoformat(tr["expires_at"]), now)
+            if out.outcome == "OPEN":
+                continue
+            r = net_r(tr["direction"], tr["entry"], out.exit_price, out.exit_kind, abs(tr["entry"] - tr["sl"]),
+                      tr["slippage"] or 0, tr["commission_per_lot"] or 0, spec.tick_size, spec.tick_value)
+            self.db.update_tracked(tr["id"], outcome=out.outcome, outcome_time=out.exit_time,
+                                   exit_price=out.exit_price, exit_kind=out.exit_kind, r_multiple=r)
+
     def _check_invalidation(self, sig, get, now):
         if sig["invalidated_at"]:
             return
@@ -348,6 +419,18 @@ class Engine:
         write_json(d / "status.json", _clean(status))
         write_json(d / "signals.json", _clean(rows[-300:][::-1]))
         write_json(d / "performance.json", _clean(performance(rows)))
+        tracked = self.db.tracked()
+        write_json(d / "tracking.json", _clean({
+            "note": ("Forward test: research candidates recorded live on NEW data, without alerts. Not trade "
+                     "signals. Judge only after 100+ closed trades."),
+            "setups": {name: {"timeframes": s.track_timeframes, "htf_filter": s.track_require_htf,
+                              "rule": (SETUPS[name].__doc__ or "").strip(),
+                              "stats": stats([r for r in tracked if r["setup"] == name])}
+                       for name in s.track_setups},
+            "backtest_reference": {"Volatility squeeze breakout": (
+                "H1 with HTF filter, final test Aug 2025 - Dec 2026 (unseen): +0.19R per trade, win rate 44%, 95% range -0.09 to +0.48, "
+                "91 trades - not statistically proven")},
+            "trades": tracked[-200:][::-1]}))
         if self.memlog:
             write_json(d / "log.json", list(self.memlog.lines)[::-1])
 

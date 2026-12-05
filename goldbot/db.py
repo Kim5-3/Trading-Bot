@@ -7,7 +7,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 JSON_COLS = ("indicators", "reasons", "patterns", "chart_patterns", "structure", "invalidation")
 
 SCHEMA = """
@@ -27,6 +27,15 @@ CREATE TABLE IF NOT EXISTS signals (
     UNIQUE(timeframe, candle_time, direction)
 );
 CREATE INDEX IF NOT EXISTS idx_signals_outcome ON signals(outcome);
+CREATE TABLE IF NOT EXISTS tracked (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    setup TEXT NOT NULL, created_at TEXT NOT NULL, timeframe TEXT NOT NULL, candle_time TEXT NOT NULL,
+    direction TEXT NOT NULL, htf_trend TEXT, regime TEXT, session TEXT,
+    entry REAL NOT NULL, sl REAL NOT NULL, tp REAL NOT NULL, spread REAL, slippage REAL, commission_per_lot REAL,
+    entry_time TEXT NOT NULL, expires_at TEXT NOT NULL,
+    outcome TEXT NOT NULL DEFAULT 'OPEN', outcome_time TEXT, exit_price REAL, exit_kind TEXT, r_multiple REAL,
+    UNIQUE(setup, timeframe, candle_time, direction)
+);
 CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS alerts (key TEXT PRIMARY KEY, sent_at TEXT NOT NULL);
 """
@@ -109,6 +118,22 @@ class Database:
 
     def all_signals(self) -> list[dict]:
         return self.query()
+
+    # ---------- forward-tested setups (tracking only: never alerted, never mixed with signals)
+    def insert_tracked(self, row: dict) -> int | None:
+        cols, marks = ", ".join(row), ", ".join("?" for _ in row)
+        with self._lock, self._conn:
+            cur = self._conn.execute(f"INSERT OR IGNORE INTO tracked ({cols}) VALUES ({marks})", list(row.values()))
+            return cur.lastrowid if cur.rowcount else None
+
+    def update_tracked(self, row_id: int, **values) -> None:
+        sets = ", ".join(f"{k}=?" for k in values)
+        with self._lock, self._conn:
+            self._conn.execute(f"UPDATE tracked SET {sets} WHERE id=?", [*values.values(), row_id])
+
+    def tracked(self, where: str = "1=1", args: tuple = ()) -> list[dict]:
+        with self._lock:
+            return [dict(r) for r in self._conn.execute(f"SELECT * FROM tracked WHERE {where} ORDER BY id", args)]
 
     def backup(self, dest: Path) -> None:
         dest.parent.mkdir(parents=True, exist_ok=True)

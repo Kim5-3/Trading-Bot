@@ -32,6 +32,12 @@ min_adx: 0                     # e.g. 20 = only signal when the trend is strong
 max_extension_atr: 0           # e.g. 1.5 = skip if price ran > 1.5 ATR away from EMA20 (chasing)
 require_trend_vote: false      # true = EMA20 > EMA50 > EMA200 trend must agree
 
+# Forward test: research candidates recorded live WITHOUT alerts (Results tab -> Forward test).
+# Not trade signals. Judge only after 100+ closed trades.
+track_setups: [Volatility squeeze breakout]
+track_timeframes: [H1]
+track_require_htf: true
+
 # Risk
 account_balance: 26.0
 risk_percent: 0.5

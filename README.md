@@ -108,16 +108,46 @@ pattern. Fewer than 100 closed signals is too few to judge.
 ## Research (backtest, patterns, news) – from the iPhone
 
 *Actions → Research (backtest, patterns, news) → Run workflow* (default: M15 and H1, 50,000 candles each, about 40 API requests).
-It runs on GitHub and adds three sections to the app's **Results** tab:
+It runs on GitHub and adds four sections to the app's **Results** tab:
 
-1. **Backtest:** 14 strategy variants (targets, scores, stops, and each quality filter alone and combined). History is split in time order: 60% train, 20% validation, 20% final test.
-   The best variant is picked on validation only, then the **untouched final test** is reported once, with a verdict:
-   *"Positive and statistically supported"* only if the whole 95% expectancy range is above zero.
-2. **Pattern research:** each of the 23 candle and 15 chart patterns as its own trade (1.5 ATR stop, 1:2, with costs),
+1. **Backtest:** 17 strategy variants (targets, scores, stops, each quality filter alone and combined, and exit
+   management: break-even after +1R, TP1/TP2/TP3 partial closes, ATR trailing stop). History is split in time order:
+   60% train, 20% validation, 20% final test. The best variant is picked on validation only, then the
+   **untouched final test** is reported once, with a verdict: *"Positive and statistically supported"* only if
+   the whole 95% expectancy range is above zero.
+   - **Realistic fills:** entry 5 minutes after the signal candle closes, on 5-minute candles (`goldbot/exits.py`);
+     the stop level from the alert is kept, and a trade is skipped if price already ran to the stop.
+   - **Walk-forward:** inside the first 80%, the choice is repeated on all earlier data and tested on the next
+     block, four times; the combined out-of-sample result shows how the *selection procedure itself* performs.
+   - **Entry delay test:** the same strategy entered 0, 5, 15 and 30 minutes after the alert.
+   - **p-value:** chance of a result this good if the true edge were zero (one-sided; testing many variants
+     makes some look significant by luck).
+2. **Strategies, each alone** (`goldbot/setups.py`): EMA trend pullback, breakout and retest, liquidity sweep
+   reversal, BOS continuation, CHoCH reversal, FVG retracement, order block rejection, support/resistance bounce,
+   candle pattern at a level, momentum continuation, volatility squeeze breakout (Bollinger inside Keltner),
+   range fade, previous-day high/low sweep, Asian range breakout in London. Each with and without the
+   higher-timeframe filter. A setup is a *candidate* only if it is positive on both train and validation
+   (>= 30 trades each); only candidates get a final-test result.
+3. **Pattern research:** each of the 23 candle and 15 chart patterns as its own trade (1.5 ATR stop, 1:2, with costs),
    with and against the trend, by regime.
-3. **News reactions:** gold's move 5 min to 24 h after each FOMC decision (and your `events.yaml` entries).
+4. **News reactions:** gold's move 5 min to 24 h after each FOMC decision (and your `events.yaml` entries).
 
 Treat a pattern or variant that looks great on a small sample as luck until the final test confirms it.
+
+**Data cleaning:** some feeds publish flat candles while gold is closed. Candles entirely inside the weekend
+close (Friday 17:00 to Sunday 18:00 New York time) and candles with impossible prices are removed before any
+analysis, live or research. Market hours follow New York time, so daylight saving is handled.
+
+## Forward test (tracking only)
+
+Research found one candidate that was positive in all three historical periods but is **not proven**:
+the **H1 volatility squeeze breakout** with the higher-timeframe filter (final test +0.19R per trade,
+95% range −0.09 to +0.48, 91 trades; see `docs/research/`). The bot now records this setup live on new
+data, with the same rules as the research, and follows each trade to its stop, target or expiry. It
+**never sends alerts for it** and keeps it out of your signal history. The *Forward test* section of
+the Results tab compares the live numbers with the backtest. After 100 or more closed trades, if the
+95% range is still above zero, it can be considered for real signals. Settings: `track_setups`,
+`track_timeframes`, `track_require_htf`.
 
 ## News calendar
 
@@ -131,7 +161,7 @@ Forecast/consensus numbers are not published by official sources, so "surprise" 
 python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt
 python -m goldbot --demo          # synthetic prices, app at http://127.0.0.1:8000
 python -m goldbot                 # real data (needs TWELVEDATA_API_KEY in .env)
-python -m pytest                  # 43 tests
+python -m pytest                  # 55 tests
 ```
 `data_source: mt5` also works on Windows with MetaTrader 5 (read-only; it never sends orders).
 
@@ -147,6 +177,8 @@ python -m pytest                  # 43 tests
 | `goldbot/risk.py` | stops, sizing, costs, margin, all NO TRADE rules |
 | `goldbot/events.py` | FOMC/BLS/manual calendar, news windows |
 | `goldbot/evaluator.py`, `performance.py` | outcome rules, statistics with confidence ranges |
+| `goldbot/setups.py` | 14 independent strategy setups + gold context (previous day, Asian range, squeeze) |
+| `goldbot/exits.py` | research exit models: fixed, break-even, TP1/2/3 partials, ATR trailing |
 | `goldbot/engine.py` | one run: analyse → record → alert → evaluate → publish JSON |
 | `goldbot/backtest.py`, `research.py` | walk-forward backtest, strategy comparison, pattern & news research |
 | `goldbot/cloud.py`, `main.py` | GitHub run / local preview |

@@ -52,6 +52,11 @@ class Settings:
     max_extension_atr: float = 0.0      # skip if price is more than this x ATR from EMA20 (chasing); 0 = off
     require_trend_vote: bool = False    # the EMA20>50>200 trend vote must be one of the votes
 
+    # ---- forward test: setups tracked live WITHOUT alerts, to check research candidates on new data
+    track_setups: list[str] = field(default_factory=lambda: ["Volatility squeeze breakout"])
+    track_timeframes: list[str] = field(default_factory=lambda: ["H1"])
+    track_require_htf: bool = True      # same as the researched candidate (HTF filter on)
+
     # ---- risk
     account_balance: float = 26.0
     risk_percent: float = 0.5
@@ -124,6 +129,13 @@ def validate(s: Settings) -> None:
             raise ValueError("config: eval_timeframe must not be larger than any setup timeframe")
     if s.primary_timeframe not in s.timeframes:
         raise ValueError("config: primary_timeframe must be one of timeframes")
+    from .setups import SETUPS  # local import: setups imports this module
+    unknown = [x for x in s.track_setups if x not in SETUPS]
+    if unknown:
+        raise ValueError(f"config: unknown track_setups {unknown}; choose from {list(SETUPS)}")
+    for tf in s.track_timeframes:
+        if tf not in HIGHER_TF or TIMEFRAME_MINUTES[tf] > 60:
+            raise ValueError("config: track_timeframes must be M5, M15, M30 or H1")
     if not s.sessions or any(x not in SESSIONS for x in s.sessions):
         raise ValueError(f"config: sessions must be a non-empty list from {list(SESSIONS)}")
     if s.watch_score > s.min_score:
@@ -148,6 +160,7 @@ def load_settings(path: Path | None = None) -> Settings:
     s.timeframes = [str(t).upper() for t in s.timeframes]
     s.primary_timeframe = str(s.primary_timeframe).upper()
     s.eval_timeframe = str(s.eval_timeframe).upper()
+    s.track_timeframes = [str(t).upper() for t in s.track_timeframes]
     validate(s)
     return s
 

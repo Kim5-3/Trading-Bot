@@ -4,6 +4,8 @@ All results are in R (multiples of the planned loss including costs). Confidence
 included so small samples are not mistaken for an edge:
   - win rate: Wilson 95% interval
   - expectancy: 95% interval from the normal approximation (mean +- 1.96 * sd / sqrt(n))
+  - p_value: one-sided test that expectancy > 0 (normal approximation; < 0.05 = significant, but
+    remember that testing many variants produces some "significant" results by chance)
 """
 from __future__ import annotations
 
@@ -40,6 +42,11 @@ def stats(rows: list[dict]) -> dict:
     mean = sum(rs) / n if n else None
     sd = math.sqrt(sum((x - mean) ** 2 for x in rs) / (n - 1)) if n > 1 else None
     gross_win, gross_loss = sum(wins), -sum(losses)
+    p_value = None
+    if sd is not None and sd > 0:
+        z = mean / (sd / math.sqrt(n))
+        p_value = round(0.5 * math.erfc(z / math.sqrt(2)), 4)
+    holds = [float(r["hold_minutes"]) for r in closed if r.get("hold_minutes") is not None]
     return {
         "signals": len(rows),
         "open": sum(1 for r in rows if r.get("outcome") == "OPEN"),
@@ -55,6 +62,8 @@ def stats(rows: list[dict]) -> dict:
         "expectancy_r": round(mean, 3) if mean is not None else None,
         "expectancy_ci95": (round(mean - 1.96 * sd / math.sqrt(n), 3), round(mean + 1.96 * sd / math.sqrt(n), 3))
         if sd is not None else None,
+        "p_value": p_value,
+        "avg_hold_minutes": round(sum(holds) / len(holds), 1) if holds else None,
         "total_r": round(sum(rs), 2),
         "max_drawdown_r": round(max_dd, 2),
         "max_consecutive_losses": max_streak,

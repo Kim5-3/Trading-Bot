@@ -184,6 +184,7 @@ function statBlock(title, s) {
     ${kv("Expectancy 95% range", ci(s.expectancy_ci95, "R"))}${kv("Profit factor", s.profit_factor === null ? "—" : s.profit_factor)}
     ${kv("Avg win / loss", `${num(s.avg_win_r)} / ${num(s.avg_loss_r)}R`)}${kv("Max drawdown", num(s.max_drawdown_r) + "R")}
     ${kv("Max losing streak", s.max_consecutive_losses)}${kv("Total", num(s.total_r) + "R")}
+    ${s.p_value == null ? "" : kv("p-value (edge > 0)", s.p_value)}${s.avg_hold_minutes == null ? "" : kv("Avg hold", Math.round(s.avg_hold_minutes) + " min")}
   </div>${s.closed && !s.reliable ? `<p class="hint">Under 100 closed trades – too few to judge an edge.</p>` : ""}</div>`;
 }
 
@@ -203,6 +204,19 @@ async function renderResults() {
       groupTable("By timeframe", p.by_timeframe), groupTable("By session", p.by_session), groupTable("By regime", p.by_regime),
       groupTable("By candle pattern", p.by_pattern), `<p class="disclaimer">${esc(p.note)}</p>`);
   } catch (e) { parts.push(`<p class="muted">No live results yet.</p>`); }
+  try {
+    const tr = await load("tracking.json");
+    parts.push(`<h3 class="section">Forward test (tracking only – not signals)</h3><div class="card"><p class="hint">${esc(tr.note)}</p></div>`);
+    for (const [name, v] of Object.entries(tr.setups)) {
+      parts.push(statBlock(`${name} · ${v.timeframes.join(", ")}${v.htf_filter ? " · HTF filter" : ""}`, v.stats));
+      const ref = (tr.backtest_reference || {})[name];
+      if (ref) parts.push(`<p class="disclaimer">Backtest for comparison: ${esc(ref)}</p>`);
+    }
+    const recent = tr.trades.slice(0, 15);
+    if (recent.length) parts.push(`<div class="card"><h3>Latest tracked trades</h3>${recent.map(x => `
+      <div class="row"><div><b>${esc(x.direction)} ${esc(x.timeframe)}</b><div class="small muted">${esc(x.created_at.slice(0, 16).replace("T", " "))} · entry ${num(x.entry)}</div></div>
+      <div class="r">${esc(x.outcome)}<div class="small muted">${x.r_multiple === null ? "" : num(x.r_multiple) + "R"}</div></div></div>`).join("")}</div>`);
+  } catch (e) { /* no forward test yet */ }
   for (const tf of ["M15", "H1", "M5", "M30", "H4"]) {
     try {
       const b = await load(`backtest_${tf}.json`);
@@ -214,7 +228,33 @@ async function renderResults() {
         `<div class="card"><h3>Variants (validation period)</h3>${Object.entries(b.variants).map(([k, v]) => `
           <div class="row"><div><b>${esc(k)}</b><div class="small muted">${v.validation.closed} trades</div></div>
           <div class="r">${pct(v.validation.win_rate)}<div class="small muted">${v.validation.expectancy_r === null ? "—" : num(v.validation.expectancy_r) + "R"}</div></div></div>`).join("")}</div>`);
+      if (b.walk_forward) {
+        parts.push(statBlock("Walk-forward out-of-sample (all folds)", b.walk_forward.combined_out_of_sample),
+          `<div class="card"><h3>Walk-forward folds</h3><p class="hint">${esc(b.walk_forward.method)}</p>${b.walk_forward.folds.map(f => `
+          <div class="row"><div><b>Fold ${f.fold}</b><div class="small muted">${esc(f.chosen || "nothing qualified")}</div></div>
+          <div class="r">${f.result.closed} trades<div class="small muted">${f.result.expectancy_r === null ? "—" : num(f.result.expectancy_r) + "R"}</div></div></div>`).join("")}</div>`);
+      }
+      if (b.entry_delay_test) {
+        parts.push(`<div class="card"><h3>If you enter later</h3><p class="hint">${esc(b.entry_delay_test.variant)}, ${esc(b.entry_delay_test.period)}</p>${Object.entries(b.entry_delay_test.results).map(([k, s]) => `
+          <div class="row"><div><b>${esc(k)} after the alert</b><div class="small muted">${s.closed} trades</div></div>
+          <div class="r">${pct(s.win_rate)}<div class="small muted">${s.expectancy_r === null ? "—" : num(s.expectancy_r) + "R"}</div></div></div>`).join("")}</div>`);
+      }
     } catch (e) { /* no backtest for this timeframe yet */ }
+    try {
+      const st = await load(`strategies_${tf}.json`);
+      const list = Object.entries(st.setups).sort((x, y) => (y[1].validation.expectancy_r ?? -9) - (x[1].validation.expectancy_r ?? -9));
+      const wf = st.walk_forward.combined_out_of_sample;
+      parts.push(`<h3 class="section">Strategies ${esc(tf)} (each alone)</h3>
+        <div class="card"><p class="hint">${esc(st.method)}. Candidate = ${esc(st.candidate_rule)}.</p>
+        <p class="small">Walk-forward (pick best on earlier data, test on the next block): ${wf.closed} trades,
+        ${wf.expectancy_r === null ? "—" : num(wf.expectancy_r) + "R"} avg, 95% range ${ci(wf.expectancy_ci95, "R")}</p>
+        <p class="hint">${esc(st.warning)}</p>${list.map(([k, v]) => `
+        <details class="hist"><summary><div><b>${esc(k)}</b><div class="small muted">${v.candidate ? "CANDIDATE · " : ""}train ${v.train.closed} · valid ${v.validation.closed} trades</div></div>
+        <div class="r">${v.validation.expectancy_r === null ? "—" : num(v.validation.expectancy_r) + "R"}<div class="small muted">train ${v.train.expectancy_r === null ? "—" : num(v.train.expectancy_r) + "R"}</div></div></summary>
+        <p class="small">${esc(v.rule)}</p>
+        ${v.final_test ? `<p class="small"><b>Final test:</b> ${v.final_test.closed} trades, ${pct(v.final_test.win_rate)}, ${num(v.final_test.expectancy_r)}R, range ${ci(v.final_test.expectancy_ci95, "R")}</p>` : ""}
+        </details>`).join("")}</div>`);
+    } catch (e) { /* none */ }
     try {
       const pr = await load(`patterns_${tf}.json`);
       const list = Object.entries(pr.patterns).sort((x, y) => (y[1].all.expectancy_r ?? -9) - (x[1].all.expectancy_r ?? -9));

@@ -57,6 +57,28 @@ class DataSourceError(RuntimeError):
     pass
 
 
+def _in_weekend_close(ts: pd.Series) -> pd.Series:
+    """True when a UTC time falls in gold's weekend close: Fri 17:00 -> Sun 18:00 New York time."""
+    et = ts.dt.tz_convert("America/New_York")
+    wd, h = et.dt.day_of_week, et.dt.hour
+    return ((wd == 4) & (h >= 17)) | (wd == 5) | ((wd == 6) & (h < 18))
+
+
+def clean_candles(df: pd.DataFrame, timeframe: str) -> tuple[pd.DataFrame, dict]:
+    """Drops bars that cannot be real trading: entirely inside the weekend close (some feeds publish flat
+    weekend bars), non-positive or impossible OHLC, duplicate times. Returns (clean df, counts removed)."""
+    if df.empty:
+        return df, {}
+    df = df.sort_values("time").drop_duplicates("time", keep="last")
+    last_minute = df["time"] + pd.Timedelta(minutes=TIMEFRAME_MINUTES[timeframe] - 1)
+    weekend = _in_weekend_close(df["time"]) & _in_weekend_close(last_minute)
+    hi_ok = df["high"] >= df[["open", "close"]].max(axis=1) - 1e-9
+    lo_ok = df["low"] <= df[["open", "close"]].min(axis=1) + 1e-9
+    bad = ~(hi_ok & lo_ok & (df[["open", "high", "low", "close"]] > 0).all(axis=1))
+    removed = {"weekend": int(weekend.sum()), "invalid_ohlc": int((bad & ~weekend).sum())}
+    return df[~weekend & ~bad].reset_index(drop=True), removed
+
+
 def closed_only(df: pd.DataFrame, timeframe: str, now: datetime) -> pd.DataFrame:
     """Rows whose candle has fully closed at `now` (prevents look-ahead / repainting)."""
     end = df["time"] + pd.Timedelta(minutes=TIMEFRAME_MINUTES[timeframe])
@@ -95,18 +117,25 @@ class TwelveDataSource:
 
     def _get(self, params: dict) -> dict:
         query = urllib.parse.urlencode({**params, "apikey": self.api_key})
-        for attempt in range(2):
+        attempts = 3
+        for attempt in range(attempts):
+            last = attempt == attempts - 1
             try:
                 with urllib.request.urlopen(f"{self.URL}?{query}", timeout=30) as resp:
                     body = json.loads(resp.read())
+            except urllib.error.HTTPError as exc:
+                if exc.code == 429 and not last:  # per-minute credit limit (free plan: 8/min): wait it out
+                    time.sleep(61)
+                    continue
+                raise DataSourceError(f"Twelve Data request failed: HTTP {exc.code}") from None
             except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-                if attempt:
-                    raise DataSourceError(f"Twelve Data request failed: {exc}") from None
+                if last:
+                    raise DataSourceError(f"Twelve Data request failed: {type(exc).__name__}") from None
                 time.sleep(3)
                 continue
             self.requests_made += 1
             if body.get("status") == "error":
-                if body.get("code") == 429 and not attempt:  # per-minute limit; wait once
+                if body.get("code") == 429 and not last:
                     time.sleep(61)
                     continue
                 raise DataSourceError(f"Twelve Data error {body.get('code')}: {body.get('message')}")
@@ -130,8 +159,12 @@ class TwelveDataSource:
             df[c] = df[c].astype(float)
         df["volume"] = df["volume"].astype(float) if "volume" in df else 0.0
         df["spread"] = int(round(self.settings.assumed_spread / 10 ** -self.settings.digits))
-        df = df.sort_values("time").drop_duplicates("time").reset_index(drop=True)
         df = df[["time", "open", "high", "low", "close", "volume", "spread"]]
+        self.last_raw_count, self.last_raw_first = len(df), df["time"].min()  # for paging (before cleaning)
+        df, removed = clean_candles(df, timeframe)
+        self.last_removed = removed
+        if df.empty:
+            raise DataSourceError(f"Twelve Data returned no usable {timeframe} candles")
         self._cache[key] = (time.time(), df)
         return df
 

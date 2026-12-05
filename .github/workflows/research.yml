@@ -47,11 +47,15 @@ jobs:
           BARS: ${{ inputs.bars }}
         run: |
           for TF in ${TFS//,/ }; do python -m goldbot.research history --tf "$TF" --bars "$BARS"; done
-          python -m goldbot.research history --tf M5 --bars 50000
+          python -m goldbot.research history --tf M5 --bars 150000
       - name: Strategy comparison (train / validation / final test)
         env:
           TFS: ${{ inputs.timeframes }}
         run: for TF in ${TFS//,/ }; do python -m goldbot.research compare --tf "$TF"; done
+      - name: Independent strategies (each setup alone)
+        env:
+          TFS: ${{ inputs.timeframes }}
+        run: for TF in ${TFS//,/ }; do python -m goldbot.research strategies --tf "$TF"; done
       - name: Pattern research
         env:
           TFS: ${{ inputs.timeframes }}
