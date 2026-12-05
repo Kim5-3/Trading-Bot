@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+data/
+site/
+research/
+goldbot.log
+.pytest_cache/
+*.csv

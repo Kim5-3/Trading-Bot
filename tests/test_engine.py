@@ -1,0 +1,123 @@
+import json
+from datetime import datetime, timedelta, timezone
+
+import pandas as pd
+import pytest
+
+from goldbot import engine as engine_mod
+from goldbot.backtest import precompute, simulate
+from goldbot.datasource import DemoSource, TwelveDataSource, closed_only
+from goldbot.db import Database
+from goldbot.engine import Engine, market_state
+from goldbot.notifier import Notifier
+from tests.helpers import settings
+
+WED = datetime(2026, 11, 25, 14, 3, tzinfo=timezone.utc)   # market open (Wednesday)
+
+
+def make(tmp_path, now=WED, **kw):
+    s = settings(**kw)
+    src = DemoSource(s)
+    src.now = now
+    db = Database(tmp_path / "data" / "t.db")
+    n = Notifier(None, None)
+    (tmp_path / "events.yaml").write_text("[]", encoding="utf-8")
+    eng = Engine(s, src, db, n, site_dir=tmp_path, events_file=tmp_path / "events.yaml")
+    return s, src, db, n, eng
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    def fail(url):
+        raise OSError("network disabled in tests")
+    monkeypatch.setattr(engine_mod.ev, "_fetch", fail)
+
+
+def test_market_state():
+    assert market_state(WED) == "open"
+    assert market_state(datetime(2026, 11, 28, 12, tzinfo=timezone.utc)) == "closed"    # Saturday
+    assert market_state(datetime(2026, 11, 29, 22, 30, tzinfo=timezone.utc)) == "open"  # Sunday evening
+    assert market_state(datetime(2026, 11, 25, 21, 30, tzinfo=timezone.utc)) == "break"
+
+
+def test_run_once_writes_valid_app_files(tmp_path):
+    s, src, db, n, eng = make(tmp_path)
+    st = eng.run_once(WED)
+    assert st["errors"] == [] and st["market"]["state"] == "open"
+    assert set(st["timeframes"]) == {"M15", "H1"}
+    for t in st["timeframes"].values():
+        assert t["final_action"] in ("BUY", "SELL", "WAIT", "NO TRADE")
+    for f in ("status.json", "signals.json", "performance.json", "events_cache.json"):
+        json.loads((tmp_path / "data" / f).read_text(encoding="utf-8"), parse_constant=lambda c: pytest.fail(c))
+
+
+def test_weekend_makes_no_data_requests(tmp_path):
+    s, src, db, n, eng = make(tmp_path)
+    called = []
+    src.candles = lambda *a, **k: called.append(a)
+    st = eng.run_once(datetime(2026, 11, 28, 12, tzinfo=timezone.utc))
+    assert st["market"]["state"] == "closed" and not called
+
+
+def test_signals_recorded_once_and_late_candles_ignored(tmp_path):
+    s, src, db, n, eng = make(tmp_path, min_score=1, watch_score=0, require_htf_agreement=False)
+    now = WED
+    for _ in range(3):
+        src.now = now
+        eng.run_once(now)
+        now += timedelta(minutes=15)
+    rows = db.all_signals()
+    assert rows, "min_score=1 should produce signals"
+    assert len(rows) == len({(r["timeframe"], r["candle_time"], r["direction"]) for r in rows})
+    for r in rows:  # every recorded signal came from a candle that closed <= max delay before entry
+        tf_min = {"M15": 15, "H1": 60}[r["timeframe"]]
+        close = pd.Timestamp(r["candle_time"]) + pd.Timedelta(minutes=tf_min)
+        assert (pd.Timestamp(r["entry_time"]) - close).total_seconds() / 60 <= s.max_signal_delay_minutes
+    # one alert per signal, even after re-runs
+    signal_alerts = [m for m in n.sent if "SIGNAL" in m or "NO TRADE" in m]
+    assert len(signal_alerts) <= len(rows)
+
+
+def test_stale_data_blocks_signals_and_alerts_once(tmp_path):
+    s, src, db, n, eng = make(tmp_path, min_score=1, watch_score=0, require_htf_agreement=False)
+    src.now = WED - timedelta(hours=2)           # data stops 2 h ago
+    eng.run_once(WED)
+    eng.run_once(WED + timedelta(minutes=1))
+    assert db.all_signals() == []
+    assert sum("data problem" in m for m in n.sent) == 1
+
+
+def test_closed_only_drops_forming_candle():
+    df = pd.DataFrame({"time": pd.to_datetime(["2026-11-25 13:45", "2026-11-25 14:00"], utc=True),
+                       "open": [1, 1], "high": [1, 1], "low": [1, 1], "close": [1, 1]})
+    assert len(closed_only(df, "M15", WED)) == 1
+
+
+def test_twelvedata_parsing(monkeypatch):
+    s = settings(data_source="twelvedata")
+    src = TwelveDataSource(s, "key")
+    body = {"status": "ok", "values": [
+        {"datetime": "2026-11-25 14:00:00", "open": "4001", "high": "4003", "low": "4000", "close": "4002"},
+        {"datetime": "2026-11-25 13:55:00", "open": "4000", "high": "4002", "low": "3999", "close": "4001"}]}
+    monkeypatch.setattr(src, "_get", lambda params: body)
+    df = src.candles("M5", 2)
+    assert list(df["close"]) == [4001.0, 4002.0] and str(df["time"].dt.tz) == "UTC"
+    t = src.tick()
+    assert t.bid == 4002.0 and t.ask == pytest.approx(4002.25)
+
+
+def test_backtest_has_no_lookahead():
+    """Appending future candles must not change any earlier decision."""
+    s = settings()
+    src = DemoSource(s)
+    src.now = WED
+    df = src.candles("M15", 900).iloc[:-1]
+    spec = src.symbol_spec()
+    ind_a, bars_a = precompute(df.iloc[:700], "M15", None)
+    ind_b, bars_b = precompute(df, "M15", None)
+    a = {b.i: (b.a.bull_score, b.a.bear_score, b.a.htf_trend) for b in bars_a}
+    bb = {b.i: (b.a.bull_score, b.a.bear_score, b.a.htf_trend) for b in bars_b if b.i in a}
+    assert a == bb
+    rows = simulate(ind_b, bars_b, "M15", s, spec, None, {"min_score": 3, "require_htf_agreement": False})
+    for r in rows:
+        assert r["outcome"] in ("WIN", "LOSS", "EXPIRED") and r["r_multiple"] is not None

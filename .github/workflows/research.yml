@@ -1,0 +1,70 @@
+name: Research (backtest, patterns, news)
+
+on:
+  workflow_dispatch:
+    inputs:
+      timeframe:
+        description: "Setup timeframe (M5, M15, M30, H1, H4)"
+        default: "M15"
+      bars:
+        description: "Candles of history to download (5000 per API request)"
+        default: "50000"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gold-bot             # shares the lock with the bot so they never overwrite each other
+  cancel-in-progress: false
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore app data
+        run: |
+          mkdir -p site
+          if git fetch --depth=1 origin gh-pages 2>/dev/null; then git archive FETCH_HEAD | tar -x -C site; fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-cloud.txt
+      - run: pip install -r requirements-cloud.txt
+      - name: Check inputs
+        env:
+          TF: ${{ inputs.timeframe }}
+          BARS: ${{ inputs.bars }}
+        run: |
+          [[ "$TF" =~ ^(M5|M15|M30|H1|H4)$ ]] || { echo "timeframe must be M5, M15, M30, H1 or H4"; exit 1; }
+          [[ "$BARS" =~ ^[0-9]{3,6}$ ]] || { echo "bars must be a number"; exit 1; }
+      - name: Download history
+        env:
+          TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
+          TF: ${{ inputs.timeframe }}
+          BARS: ${{ inputs.bars }}
+        run: |
+          python -m goldbot.research history --tf "$TF" --bars "$BARS"
+          python -m goldbot.research history --tf M5 --bars 50000
+      - name: Strategy comparison (train / validation / final test)
+        env:
+          TF: ${{ inputs.timeframe }}
+        run: python -m goldbot.research compare --tf "$TF"
+      - name: Pattern research
+        env:
+          TF: ${{ inputs.timeframe }}
+        run: python -m goldbot.research patterns --tf "$TF"
+      - name: News reaction research
+        run: python -m goldbot.research events --tf M5
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd site
+          rm -rf .git
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="gold-bot" -c user.email="gold-bot@users.noreply.github.com" commit -q -m "Research $(date -u +%FT%TZ)"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages

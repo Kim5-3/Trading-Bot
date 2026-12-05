@@ -1,0 +1,230 @@
+"""Research command line. Results are written to site/data/ so the iPhone app can show them.
+
+  python -m goldbot.research history  --tf M15 --bars 20000   download & cache candles (research/data/)
+  python -m goldbot.research compare  --tf M15                 strategy variants, train/validation/test
+  python -m goldbot.research patterns --tf M15                 every pattern's own historical record
+  python -m goldbot.research events   --tf M5                  gold's reaction to FOMC / your events
+
+Uses the data_source in config.yaml (twelvedata needs TWELVEDATA_API_KEY; free plan = 800
+requests/day, each request returns up to 5000 candles). Nothing is invented: if data is missing
+the command says so.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from . import events as ev
+from .backtest import compare, precompute
+from .config import HIGHER_TF, ROOT, TIMEFRAME_MINUTES, load_env, load_settings, secret
+from .datasource import build_source
+from .engine import _clean, write_json
+from .evaluator import evaluate
+from .indicators import add_indicators, regime
+from .chartpatterns import detect_chart_patterns
+from .patterns import PATTERN_RULES, detect_patterns
+from .chartpatterns import PATTERN_RULES as CHART_RULES
+from .performance import stats
+from .risk import net_r, plan_trade
+
+DATA = ROOT / "research" / "data"
+
+
+def cache_path(tf: str) -> Path:
+    return DATA / f"XAUUSD_{tf}.csv"
+
+
+def load_cached(tf: str) -> pd.DataFrame | None:
+    p = cache_path(tf)
+    if not p.exists():
+        return None
+    df = pd.read_csv(p)
+    df["time"] = pd.to_datetime(df["time"], utc=True)
+    return df
+
+
+def cmd_history(source, s, tf: str, bars: int) -> pd.DataFrame:
+    """Download up to `bars` candles, paging backwards 5000 at a time, merged with the cache."""
+    frames, end = [], None
+    remaining = bars
+    while remaining > 0:
+        df = source.candles(tf, min(remaining, 5000), end_date=end)
+        if df.empty:
+            break
+        frames.append(df)
+        remaining -= len(df)
+        if len(df) < min(remaining + len(df), 5000):
+            break  # no more history
+        end = (df["time"].iloc[0] - pd.Timedelta(seconds=1)).strftime("%Y-%m-%d %H:%M:%S")
+    old = load_cached(tf)
+    allf = pd.concat(([old] if old is not None else []) + frames)
+    allf = allf.drop_duplicates("time").sort_values("time").reset_index(drop=True)
+    now = datetime.now(timezone.utc)
+    allf = allf[allf["time"] + pd.Timedelta(minutes=TIMEFRAME_MINUTES[tf]) <= now]  # closed only
+    DATA.mkdir(parents=True, exist_ok=True)
+    allf.to_csv(cache_path(tf), index=False)
+    print(f"{tf}: {len(allf)} candles cached ({allf['time'].iloc[0]} -> {allf['time'].iloc[-1]}), "
+          f"API requests this run: {getattr(source, 'requests_made', 'n/a')}")
+    return allf
+
+
+def _need(tf):
+    df = load_cached(tf)
+    if df is None or len(df) < 1000:
+        sys.exit(f"Not enough cached {tf} history. Run first:  python -m goldbot.research history --tf {tf} --bars 20000")
+    return df
+
+
+def _events_list(s, now):
+    events, status = ev.refresh(ROOT / "research" / "events_cache.json", ROOT / "events.yaml", now, max_age_hours=24)
+    return events, status
+
+
+def cmd_compare(s, spec, tf):
+    df = _need(tf)
+    htf = load_cached(HIGHER_TF[tf])
+    events, _ = _events_list(s, datetime.now(timezone.utc))
+    print(f"Analysing {len(df)} {tf} candles (this takes a while)...")
+    ind, bars = precompute(df, tf, htf, progress=lambda i, n: print(f"  {i}/{n}"))
+    report = compare(ind, bars, tf, s, spec, events)
+    write_json(ROOT / "site" / "data" / f"backtest_{tf}.json", _clean(report))
+    print(json.dumps(_clean({k: report[k] for k in ("period", "variants_tested", "chosen", "final_test", "verdict")}), indent=1))
+    for name, v in report["variants"].items():
+        t, va = v["train"], v["validation"]
+        print(f"  {name:38s} train n={t['closed']:4d} E={t['expectancy_r']}  | valid n={va['closed']:4d} "
+              f"E={va['expectancy_r']} WR={va['win_rate']}%")
+    return report
+
+
+def cmd_patterns(s, spec, tf):
+    """Each directional pattern as its own trade idea: 1.5 ATR stop, 1:2 target, costs included.
+    Context recorded so patterns can be judged in context, not in isolation."""
+    df = _need(tf)
+    ind = add_indicators(df)
+    mins = TIMEFRAME_MINUTES[tf]
+    rows = []
+    for i in range(250, len(ind) - 1):
+        w = ind.iloc[i - 200:i + 1]
+        last = w.iloc[-1]
+        found = [(p.name, p.direction, "candle") for p in detect_patterns(w) if p.direction != "neutral"]
+        found += [(c.name, c.direction, "chart") for c in detect_chart_patterns(w, float(last.atr))
+                  if c.status == "confirmed"]
+        if not found:
+            continue
+        ema_side = ("bullish" if last.close > last.ema50 > last.ema200 else
+                    "bearish" if last.close < last.ema50 < last.ema200 else "sideways")
+        t_close = pd.Timestamp(last.time) + pd.Timedelta(minutes=mins)
+        after = ind.iloc[i + 1:i + 2 + s.signal_expiry_candles]
+        if len(after) < 2:
+            break
+        for name, direction, kind in found:
+            d = "BUY" if direction == "bullish" else "SELL"
+            bid = float(last.close)
+            plan = plan_trade(d, bid, bid + s.assumed_spread, float(last.atr), spec, s, 10000)
+            if plan.status == "INVALID":
+                continue
+            out = evaluate(d, plan.sl, plan.tp, s.assumed_spread, after, mins, t_close.to_pydatetime(),
+                           (t_close + pd.Timedelta(minutes=mins * s.signal_expiry_candles)).to_pydatetime(),
+                           (pd.Timestamp(after["time"].iloc[-1]) + pd.Timedelta(minutes=mins)).to_pydatetime())
+            if out.outcome == "OPEN":
+                continue
+            r = net_r(d, plan.entry, out.exit_price, out.exit_kind, plan.sl_distance, s.slippage,
+                      s.commission_per_lot, spec.tick_size, spec.tick_value)
+            rows.append({"pattern": name, "kind": kind, "direction": d, "outcome": out.outcome, "r_multiple": r,
+                         "regime": regime(last), "with_trend": (ema_side == direction),
+                         "time": t_close.isoformat()})
+    report = {"timeframe": tf, "bars": len(ind), "period": [df["time"].iloc[0].isoformat(), df["time"].iloc[-1].isoformat()],
+              "method": "pattern direction, stop 1.5 ATR, target 1:2, spread+slippage+commission, SL+TP same candle = loss",
+              "patterns": {}}
+    for name in sorted({r["pattern"] for r in rows}):
+        sub = [r for r in rows if r["pattern"] == name]
+        report["patterns"][name] = {
+            "rule": PATTERN_RULES.get(name) or CHART_RULES.get(name), "kind": sub[0]["kind"],
+            "all": stats(sub),
+            "with_trend": stats([r for r in sub if r["with_trend"]]),
+            "against_trend": stats([r for r in sub if not r["with_trend"]]),
+            "by_regime": {g: stats([r for r in sub if r["regime"] == g]) for g in ("trending", "transition", "ranging")},
+        }
+    write_json(ROOT / "site" / "data" / f"patterns_{tf}.json", _clean(report))
+    print(f"{len(rows)} pattern trades on {tf}")
+    for name, v in sorted(report["patterns"].items(), key=lambda kv: -(kv[1]["all"]["expectancy_r"] or -9)):
+        a = v["all"]
+        print(f"  {name:28s} n={a['closed']:5d} WR={a['win_rate']}% E={a['expectancy_r']} CI={a['expectancy_ci95']}")
+    return report
+
+
+def cmd_events(s, tf):
+    df = _need(tf)
+    events, status = _events_list(s, datetime.now(timezone.utc))
+    df = df.set_index("time")
+    horizons = [5, 15, 30, 60, 240, 1440]
+    rows = []
+    for e in events:
+        t = pd.Timestamp(e.dt)
+        before = df[df.index < t]
+        if before.empty or t < df.index[0] or t > df.index[-1]:
+            continue
+        p0 = float(before["close"].iloc[-1])
+        rec = {"time": e.time, "name": e.name, "price_before": round(p0, 2)}
+        for h in horizons:
+            seg = df[(df.index >= t) & (df.index < t + pd.Timedelta(minutes=h))]
+            if seg.empty:
+                rec[f"move_{h}m"] = None
+                continue
+            rec[f"move_{h}m"] = round(float(seg["close"].iloc[-1]) - p0, 2)
+            if h == 60:
+                rec["range_60m"] = round(float(seg["high"].max() - seg["low"].min()), 2)
+        normal = before["high"].iloc[-288:] - before["low"].iloc[-288:]
+        rec["normal_bar_range"] = round(float(normal.mean()), 2) if len(normal) else None
+        rows.append(rec)
+    summary = {}
+    for name in sorted({r["name"] for r in rows}):
+        sub = [r for r in rows if r["name"] == name]
+        summary[name] = {"count": len(sub)}
+        for h in horizons:
+            mv = [r[f"move_{h}m"] for r in sub if r.get(f"move_{h}m") is not None]
+            if mv:
+                summary[name][f"{h}m"] = {"avg_abs_move": round(float(np.mean(np.abs(mv))), 2),
+                                          "up_pct": round(100 * sum(1 for m in mv if m > 0) / len(mv), 1)}
+    report = {"timeframe": tf, "events_found": len(events), "events_with_price_data": len(rows),
+              "sources": status, "summary": summary, "events": rows[-200:],
+              "note": ("Measured from candle closes; direction varies by expectations, real yields and USD - "
+                       "do not read a fixed direction into these numbers. Forecast/consensus values are not "
+                       "available from free official sources, so surprises are not computed.")}
+    write_json(ROOT / "site" / "data" / "events_research.json", _clean(report))
+    print(json.dumps(_clean(summary), indent=1))
+    return report
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("command", choices=["history", "compare", "patterns", "events"])
+    p.add_argument("--tf", default="M15")
+    p.add_argument("--bars", type=int, default=20000)
+    p.add_argument("--demo", action="store_true", help="synthetic data (pipeline test only)")
+    args = p.parse_args(argv)
+    load_env()
+    s = load_settings()
+    if args.demo:
+        s.data_source = "demo"
+    source = build_source(s, secret)
+    tf = args.tf.upper()
+    if args.command == "history":
+        source.connect()
+        cmd_history(source, s, tf, args.bars)
+        if tf in HIGHER_TF:
+            cmd_history(source, s, HIGHER_TF[tf], max(1000, args.bars // (TIMEFRAME_MINUTES[HIGHER_TF[tf]] // TIMEFRAME_MINUTES[tf])))
+        return
+    spec = source.symbol_spec()
+    {"compare": lambda: cmd_compare(s, spec, tf), "patterns": lambda: cmd_patterns(s, spec, tf),
+     "events": lambda: cmd_events(s, tf)}[args.command]()
+
+
+if __name__ == "__main__":
+    main()

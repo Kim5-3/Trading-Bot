@@ -1,0 +1,10 @@
+# Your own high-impact events (times in UTC). FOMC dates are downloaded automatically from
+# federalreserve.gov. BLS (CPI, jobs report) may block automatic downloads - if the app's
+# Calendar tab says so, copy dates from the official BLS schedule (https://www.bls.gov/schedule/)
+# into this list. US releases at 8:30 am New York time = 13:30 UTC in winter, 12:30 UTC in summer.
+#
+# Example (replace with real dates from the official calendar):
+# - time: "2026-12-04 13:30"
+#   name: "Nonfarm Payrolls / jobs report"
+#   impact: high
+[]

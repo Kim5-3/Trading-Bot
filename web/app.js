@@ -1,0 +1,293 @@
+"use strict";
+// Static app: reads JSON files published by the bot (data/*.json). No secrets live here.
+
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const num = (v, d = 2) => (v === null || v === undefined || Number.isNaN(Number(v)) ? "—" : Number(v).toFixed(d));
+const money = (v) => (v === null || v === undefined ? "—" : "$" + Number(v).toFixed(2));
+const when = (iso) => (iso ? new Date(iso).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
+const ago = (iso) => { if (!iso) return "—"; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
+const cap = (s) => (s ? String(s)[0].toUpperCase() + String(s).slice(1) : "—");
+const kv = (k, v, cls = "") => `<div class="kv"><div class="k">${esc(k)}</div><div class="v ${cls}">${esc(v)}</div></div>`;
+const pct = (v) => (v === null || v === undefined ? "—" : v + "%");
+const ci = (c, suffix = "") => (c ? `${c[0]}${suffix} … ${c[1]}${suffix}` : "—");
+
+let status = null;
+let tab = "signal";
+let selectedTf = localStorage.getItem("gold_tf");
+
+async function load(name) {
+  const res = await fetch(`data/${name}?t=${Date.now()}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(res.status === 404 ? "not-found" : "HTTP " + res.status);
+  return res.json();
+}
+
+// ---------------------------------------------------------------- tabs
+document.querySelectorAll(".tabbar button").forEach((b) => b.addEventListener("click", () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll(".tabbar button").forEach((x) => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("hidden", t.id !== "tab-" + tab));
+  window.scrollTo(0, 0);
+  if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
+  refresh();
+}));
+function openTabFromHash() {
+  const b = document.querySelector(`.tabbar button[data-tab="${location.hash.slice(1)}"]`);
+  if (b && b.dataset.tab !== tab) b.click();
+}
+window.addEventListener("hashchange", openTabFromHash);
+
+// ---------------------------------------------------------------- header
+function renderHeader() {
+  const s = status, m = s.market || {};
+  const age = (Date.now() - new Date(s.updated_at)) / 60000;
+  const late = age > 40 && m.state !== "closed";
+  const state = late ? "late" : m.state;
+  $("conn").className = "conn " + ({ open: "ok", closed: "idle", break: "idle", stale: "warn", late: "warn", error: "bad" }[state] || "");
+  $("conn-text").textContent = late ? `Bot last ran ${ago(s.updated_at)}` : `${m.message || ""} · updated ${ago(s.updated_at)}`;
+  if (s.price) {
+    $("price").textContent = num(s.price.bid);
+    $("price-sub").textContent = `spread ~${num(s.price.spread)} · ${s.data_source}`;
+  } else { $("price").textContent = "—"; $("price-sub").textContent = s.data_source || ""; }
+}
+
+function banners() {
+  const s = status, out = [];
+  if (s.data_source === "demo") out.push(`<div class="banner">Demo data – synthetic prices, not the real market.</div>`);
+  const e = s.events || {};
+  if (e.blocking) out.push(`<div class="banner warn">📅 <b>${esc(e.blocking.name)}</b> at ${esc(when(e.blocking.time))} – new signals paused (${e.window.before} min before → ${e.window.after} min after).</div>`);
+  else if (e.warning) out.push(`<div class="banner warn">📅 <b>${esc(e.warning.name)}</b> soon: ${esc(when(e.warning.time))}</div>`);
+  (s.errors || []).forEach((x) => out.push(`<div class="banner bad">${esc(x)}</div>`));
+  if (s.market && s.market.state === "stale") out.push(`<div class="banner warn">${esc(s.market.message)} – no new signals until data is live.</div>`);
+  $("banners").innerHTML = out.join("");
+}
+
+// ---------------------------------------------------------------- signal tab
+function renderSignal() {
+  banners();
+  const tfs = Object.keys(status.timeframes || {});
+  if (!tfs.length) {
+    $("tf-chips").innerHTML = "";
+    $("signal-card").className = "card signal WAIT";
+    $("signal-card").innerHTML = `<div class="action">—</div><div class="sub">${esc(status.market ? status.market.message : "Waiting for the first run")}</div>`;
+    ["plan-card"].forEach((id) => $(id).classList.add("hidden"));
+    $("analysis-card").innerHTML = ""; $("tech-card").innerHTML = "";
+    return;
+  }
+  if (!selectedTf || !tfs.includes(selectedTf)) selectedTf = tfs.includes(status.primary_timeframe) ? status.primary_timeframe : tfs[0];
+  $("tf-chips").innerHTML = tfs.map((tf) => {
+    const f = status.timeframes[tf].final_action;
+    const mark = f === "BUY" ? " ▲" : f === "SELL" ? " ▼" : f === "NO TRADE" ? " ⦸" : "";
+    return `<button class="${tf === selectedTf ? "active" : ""}" data-tf="${esc(tf)}">${esc(tf)}${mark}</button>`;
+  }).join("");
+  $("tf-chips").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+    selectedTf = b.dataset.tf; localStorage.setItem("gold_tf", selectedTf); renderSignal();
+  }));
+
+  const t = status.timeframes[selectedTf];
+  if (!t || !t.analysis) {
+    $("signal-card").className = "card signal WAIT";
+    $("signal-card").innerHTML = `<div class="action">—</div><div class="sub">${esc((t && t.error) || "No analysis")}</div>`;
+    $("plan-card").classList.add("hidden"); $("analysis-card").innerHTML = ""; $("tech-card").innerHTML = "";
+    return;
+  }
+  const a = t.analysis, p = t.plan, fin = t.final_action;
+  let sub;
+  if (fin === "NO TRADE") sub = `${a.action} setup blocked: ${t.final_reason}`;
+  else if (fin === "BUY" || fin === "SELL") sub = `Strong setup · score ${a.score}/6`;
+  else if (t.final_reason) sub = `${a.direction} ${a.score}/6 but: ${t.final_reason}`;
+  else if (a.grade === "moderate") sub = `Moderate ${a.direction} setup (${a.score}/6) – needs more confirmation`;
+  else sub = `No qualified setup (best ${a.score}/6)`;
+  $("signal-card").className = "card signal " + fin.replace(" ", "_");
+  $("signal-card").innerHTML = `
+    <div class="action">${esc(fin)}</div>
+    <div class="sub">${esc(sub)}</div>
+    <div class="meter">${[1, 2, 3, 4, 5, 6].map((i) => `<i class="${i <= a.score ? "on" : ""}"></i>`).join("")}</div>
+    <div class="sub small">${esc(selectedTf)} candle closed ${esc(ago(t.last_closed_candle))}${t.fresh ? "" : " · too old to signal"}</div>`;
+
+  if (p) {
+    const ok = p.status === "OK", cls = p.direction === "BUY" ? "buy" : "sell";
+    $("plan-card").classList.remove("hidden");
+    $("plan-card").innerHTML = `
+      <h3>Entry, stop & target · ${esc(p.direction)}</h3>
+      <div class="status ${ok ? "ok" : "no"}">${esc(p.status_text)}</div>
+      <div class="grid">
+        ${kv("Entry", num(p.entry), cls)}${kv("Reward : risk", `1:${p.reward_risk} (net 1:${p.net_reward_risk})`)}
+        ${kv("Stop loss", num(p.sl), "sell")}${kv("Take profit", num(p.tp), "buy")}
+        ${kv("Stop based on", p.sl_basis)}${kv("Stop distance", "$" + num(p.sl_distance))}
+        ${kv("Lot size", ok ? p.lots : "—")}${kv("Allowed risk", money(p.risk_amount))}
+        ${kv("Potential loss", ok ? money(p.potential_loss) : "—")}${kv("Potential profit", ok ? money(p.potential_profit) : "—")}
+      </div>
+      ${p.status === "NO_TRADE_RISK_LIMIT" ? `<p class="hint">Your broker's smallest lot (0.01) would lose ${money(p.min_lot_risk)} at this stop – more than your ${money(p.risk_amount)} limit. Recorded for statistics only.</p>` : ""}
+      ${p.status === "NO_TRADE_MARGIN" ? `<p class="hint">Margin for this size would be more than allowed for your balance.</p>` : ""}
+      ${a.invalidation && a.invalidation.length ? `<p class="hint"><b>Invalid if:</b> ${a.invalidation.map(esc).join(" · ")}</p>` : ""}
+      <p class="hint">Costs included: spread ~${num(p.spread)}, slippage ${num(p.slippage)}, commission ${money(p.commission_per_lot)}/lot. Real losses can exceed this in fast markets.</p>`;
+  } else $("plan-card").classList.add("hidden");
+
+  const st = a.structure || {};
+  const reasons = a.direction === "SELL" ? a.bear_reasons : a.bull_reasons;
+  const chart = (a.chart_patterns || []).map((c) => `${c.name} (${c.status})`);
+  $("analysis-card").innerHTML = `
+    <h3>Market analysis · ${esc(selectedTf)}</h3>
+    <div class="grid">
+      ${kv("Trend", cap(a.trend), a.trend === "bullish" ? "buy" : a.trend === "bearish" ? "sell" : "")}
+      ${kv(`Higher TF (${a.htf})`, cap(a.htf_trend), a.htf_trend === "bullish" ? "buy" : a.htf_trend === "bearish" ? "sell" : "")}
+      ${kv("Regime", cap(a.regime))}${kv("Structure", cap(st.trend) + (st.choch ? " · CHoCH " + st.choch : st.bos ? " · BOS " + st.bos : ""))}
+      ${kv("Support", num(st.support) + (st.support_touches ? ` (${st.support_touches}×)` : ""))}
+      ${kv("Resistance", num(st.resistance) + (st.resistance_touches ? ` (${st.resistance_touches}×)` : ""))}
+      ${kv("Candle patterns", a.patterns.length ? a.patterns.map((x) => x.name).join(", ") : "None")}
+      ${kv("Chart patterns", chart.length ? chart.join(", ") : "None")}
+    </div>
+    <h3 class="mt">Votes · BUY ${a.bull_score} / SELL ${a.bear_score}</h3>
+    ${reasons.length ? `<ul class="reasons">${reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>` : `<p class="muted">No confirming conditions.</p>`}
+    ${a.blockers && a.blockers.length ? `<p class="hint bad-text">${a.blockers.map(esc).join("<br>")}</p>` : ""}
+    ${st.sweep || st.equal_highs || st.equal_lows || (st.fvg && st.fvg.length) ? `<p class="hint">${[
+      st.sweep ? "Liquidity sweep: " + st.sweep : "", st.equal_highs ? "Equal highs " + num(st.equal_highs) : "",
+      st.equal_lows ? "Equal lows " + num(st.equal_lows) : "",
+      st.fvg && st.fvg.length ? "Fair value gap " + st.fvg[0].type + " " + num(st.fvg[0].bottom) + "–" + num(st.fvg[0].top) : ""].filter(Boolean).map(esc).join(" · ")}</p>` : ""}`;
+
+  const i = a.indicators;
+  $("tech-card").innerHTML = `
+    <h3>Indicators</h3>
+    <div class="grid">
+      ${kv("EMA 20", num(i.ema20))}${kv("EMA 50", num(i.ema50))}${kv("EMA 200", num(i.ema200))}${kv("RSI 14", num(i.rsi, 1))}
+      ${kv("MACD hist", num(i.macd_hist, 3))}${kv("ATR 14", num(i.atr))}${kv("ADX 14", num(i.adx, 1))}${kv("Bollinger width", num(i.bb_width) + "%")}
+    </div>`;
+}
+
+// ---------------------------------------------------------------- history
+async function renderHistory() {
+  const rows = await load("signals.json");
+  $("history").innerHTML = rows.length ? `<div class="card">${rows.map((r) => `
+    <details class="hist">
+      <summary>
+        <div><span class="pill ${esc(r.direction)}">${esc(r.direction)}</span> <b>${esc(r.timeframe)}</b> · ${r.score}/6
+          <div class="small muted">${esc(when(r.created_at))}</div>
+          <div class="small">E ${num(r.entry)} · SL ${num(r.sl)} · TP ${num(r.tp)}</div>
+          ${r.risk_status !== "OK" ? `<div class="small bad-text">${esc(r.risk_status.replaceAll("_", " "))}</div>` : `<div class="small muted">${r.lots} lots · risk ${money(r.potential_loss)}</div>`}
+          ${r.invalidated_at ? `<div class="small warn-text">Invalidated: ${esc(r.invalidated_reason)}</div>` : ""}
+        </div>
+        <div class="r"><span class="pill ${esc(r.outcome)}">${esc(r.outcome)}</span>
+          <div class="small">${r.r_multiple === null ? "" : (r.r_multiple > 0 ? "+" : "") + num(r.r_multiple) + "R"}</div></div>
+      </summary>
+      <ul class="reasons small">${(r.reasons || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+      <p class="small muted">${esc(r.session || "")} · ${esc(r.regime || "")} · HTF ${esc(r.htf_trend || "")}</p>
+    </details>`).join("")}</div>` : `<p class="muted">No signals yet. Qualified setups appear here.</p>`;
+}
+
+// ---------------------------------------------------------------- results
+function statBlock(title, s) {
+  if (!s) return "";
+  return `<div class="card"><h3>${esc(title)}</h3><div class="grid">
+    ${kv("Closed", s.closed + (s.open ? ` (+${s.open} open)` : ""))}${kv("Win rate", pct(s.win_rate))}
+    ${kv("Win rate 95% range", ci(s.win_rate_ci95, "%"))}${kv("Expectancy", s.expectancy_r === null ? "—" : num(s.expectancy_r) + "R")}
+    ${kv("Expectancy 95% range", ci(s.expectancy_ci95, "R"))}${kv("Profit factor", s.profit_factor === null ? "—" : s.profit_factor)}
+    ${kv("Avg win / loss", `${num(s.avg_win_r)} / ${num(s.avg_loss_r)}R`)}${kv("Max drawdown", num(s.max_drawdown_r) + "R")}
+    ${kv("Max losing streak", s.max_consecutive_losses)}${kv("Total", num(s.total_r) + "R")}
+  </div>${s.closed && !s.reliable ? `<p class="hint">Under 100 closed trades – too few to judge an edge.</p>` : ""}</div>`;
+}
+
+function groupTable(title, groups) {
+  const e = Object.entries(groups || {}).filter(([, s]) => s.closed > 0);
+  if (!e.length) return "";
+  return `<div class="card"><h3>${esc(title)}</h3>${e.map(([k, s]) => `
+    <div class="row"><div><b>${esc(k)}</b><div class="small muted">${s.closed} closed</div></div>
+    <div class="r">${pct(s.win_rate)}<div class="small muted">${s.expectancy_r === null ? "" : num(s.expectancy_r) + "R avg"}</div></div></div>`).join("")}</div>`;
+}
+
+async function renderResults() {
+  const parts = [];
+  try {
+    const p = await load("performance.json");
+    parts.push(`<h3 class="section">Live signals</h3>`, statBlock("All signals (incl. blocked by risk)", p.overall),
+      groupTable("By timeframe", p.by_timeframe), groupTable("By session", p.by_session), groupTable("By regime", p.by_regime),
+      groupTable("By candle pattern", p.by_pattern), `<p class="disclaimer">${esc(p.note)}</p>`);
+  } catch (e) { parts.push(`<p class="muted">No live results yet.</p>`); }
+  for (const tf of ["M15", "H1", "M5", "M30", "H4"]) {
+    try {
+      const b = await load(`backtest_${tf}.json`);
+      parts.push(`<h3 class="section">Backtest ${esc(tf)} · ${esc(b.period[0].slice(0, 10))} → ${esc(b.period[1].slice(0, 10))}</h3>
+        <div class="card"><div class="status ${b.verdict && b.verdict.startsWith("Positive") ? "ok" : "no"}">${esc(b.verdict)}</div>
+        <p class="small">${b.variants_tested} variants compared on train/validation; chosen: <b>${esc(b.chosen || "none")}</b>. Final test was unseen during selection.</p>
+        <p class="hint">${esc(b.warning)}</p></div>`,
+        statBlock("Final test (unseen data)", b.final_test),
+        `<div class="card"><h3>Variants (validation period)</h3>${Object.entries(b.variants).map(([k, v]) => `
+          <div class="row"><div><b>${esc(k)}</b><div class="small muted">${v.validation.closed} trades</div></div>
+          <div class="r">${pct(v.validation.win_rate)}<div class="small muted">${v.validation.expectancy_r === null ? "—" : num(v.validation.expectancy_r) + "R"}</div></div></div>`).join("")}</div>`);
+    } catch (e) { /* no backtest for this timeframe yet */ }
+    try {
+      const pr = await load(`patterns_${tf}.json`);
+      const list = Object.entries(pr.patterns).sort((x, y) => (y[1].all.expectancy_r ?? -9) - (x[1].all.expectancy_r ?? -9));
+      parts.push(`<h3 class="section">Pattern research ${esc(tf)}</h3><div class="card"><p class="hint">${esc(pr.method)}</p>${list.map(([k, v]) => `
+        <details class="hist"><summary><div><b>${esc(k)}</b><div class="small muted">${v.all.closed} trades · ${esc(v.kind)}</div></div>
+        <div class="r">${pct(v.all.win_rate)}<div class="small muted">${v.all.expectancy_r === null ? "—" : num(v.all.expectancy_r) + "R"}</div></div></summary>
+        <p class="small">${esc(v.rule || "")}</p>
+        <p class="small">With trend: ${v.with_trend.closed} trades, ${pct(v.with_trend.win_rate)}, ${num(v.with_trend.expectancy_r)}R ·
+        Against: ${v.against_trend.closed} trades, ${pct(v.against_trend.win_rate)}, ${num(v.against_trend.expectancy_r)}R</p></details>`).join("")}</div>`);
+    } catch (e) { /* none */ }
+  }
+  try {
+    const er = await load("events_research.json");
+    parts.push(`<h3 class="section">News reaction research</h3><div class="card">${Object.entries(er.summary).map(([k, v]) => `
+      <div class="row"><div><b>${esc(k)}</b><div class="small muted">${v.count} events</div></div>
+      <div class="r">${v["60m"] ? "±$" + num(v["60m"].avg_abs_move) + " in 1h" : "—"}<div class="small muted">${v["60m"] ? v["60m"].up_pct + "% up" : ""}</div></div></div>`).join("")}
+      <p class="hint">${esc(er.note)}</p></div>`);
+  } catch (e) { /* none */ }
+  $("results").innerHTML = parts.join("") || `<p class="muted">No results yet.</p>`;
+}
+
+// ---------------------------------------------------------------- calendar
+function renderCalendar() {
+  const e = status.events || {};
+  const up = e.upcoming || [];
+  $("calendar").innerHTML = `
+    <div class="card"><h3>Next 7 days</h3>${up.length ? up.map((x) => `
+      <div class="row"><div><b>${esc(x.name)}</b><div class="small muted">${esc(x.source)}</div></div>
+      <div class="r">${esc(when(x.time))}<div class="small ${x.impact === "high" ? "bad-text" : "muted"}">${esc(x.impact)} impact</div></div></div>`).join("")
+      : `<p class="muted">No high/medium-impact events found in the next 7 days.</p>`}</div>
+    <div class="card"><h3>News rule</h3><p class="small">New signals pause ${e.window ? e.window.before : "—"} min before until ${e.window ? e.window.after : "—"} min after each high-impact event.</p>
+    <h3>Calendar sources</h3><ul class="reasons small">${(e.sources || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+    <p class="hint">Add CPI, NFP, PCE or GDP dates to <b>events.yaml</b> in your GitHub project if a source is blocked.</p></div>`;
+}
+
+// ---------------------------------------------------------------- more
+async function renderMore() {
+  const s = status.settings || {}, acc = status.account || {};
+  let logs = [];
+  try { logs = await load("log.json"); } catch (e) { /* none */ }
+  $("more").innerHTML = `
+    <div class="card"><h3>Risk settings</h3><div class="grid">
+      ${kv("Balance", money(s.account_balance))}${kv("Risk per trade", s.risk_percent + "% = " + money(acc.risk_amount))}
+      ${kv("Reward : risk", "1:" + s.reward_risk)}${kv("Stop", `structure, ${s.sl_min_atr}–${s.sl_max_atr}× ATR`)}
+      ${kv("Daily loss limit", s.daily_max_loss_percent + "%")}${kv("Max signals / day", s.max_signals_per_day)}
+      ${kv("Pause after losses", s.max_consecutive_losses + " in a row")}${kv("Leverage (margin check)", "1:" + s.leverage)}
+      ${kv("Spread / slippage", "$" + num(s.assumed_spread) + " / $" + num(s.slippage))}${kv("Min score", s.min_score + "/6")}
+    </div><p class="hint">Change these in config.yaml in your GitHub project (the GitHub iPhone app works). Takes effect on the next run.</p></div>
+    <div class="card"><h3>System</h3><div class="grid">
+      ${kv("Last run", when(status.updated_at))}${kv("Data source", status.data_source)}
+      ${kv("Telegram alerts", status.telegram ? "On" : "Off")}${kv("API requests last run", status.requests_used ?? "—")}
+    </div></div>
+    <div class="card"><h3>System log (last run)</h3><div class="log">${logs.length ? logs.map((l) => `<div class="${l.level === "ERROR" ? "bad-text" : l.level === "WARNING" ? "warn-text" : ""}">${esc(l.time.slice(11, 19))} ${esc(l.msg)}</div>`).join("") : "No log yet."}</div></div>
+    <div class="card"><h3>About</h3><p class="small">Signals-only analysis of gold (XAU/USD). Nothing here can place trades. No system is 100% accurate and losses can exceed planned risk because of gaps and slippage.</p></div>`;
+}
+
+// ---------------------------------------------------------------- loop
+async function refresh() {
+  try {
+    status = await load("status.json");
+    renderHeader();
+    if (tab === "signal") renderSignal();
+    else if (tab === "history") await renderHistory();
+    else if (tab === "results") await renderResults();
+    else if (tab === "calendar") renderCalendar();
+    else if (tab === "more") await renderMore();
+  } catch (err) {
+    $("conn").className = "conn bad";
+    $("conn-text").textContent = err.message === "not-found" ? "Waiting for the bot's first run" : "Can't reach data";
+  }
+}
+
+openTabFromHash();
+if (tab === "signal") refresh();
+setInterval(() => { if (tab === "signal" || tab === "history") refresh(); }, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });

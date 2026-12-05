@@ -1,0 +1,158 @@
+# Gold Signal Bot (XAU/USD) – free, runs in the cloud, app on your iPhone
+
+Analyses gold every 15 minutes and tells you **BUY / SELL / WAIT / NO TRADE** with entry, stop loss,
+take profit and lot size. **It never trades.** You place trades yourself in the MetaTrader 5 iPhone app.
+
+```
+GitHub Actions (free, every ~15 min)                         Your iPhone
+  ├─ gold prices  ← Twelve Data (free key)                     ├─ Home Screen app  ← GitHub Pages
+  ├─ news dates   ← federalreserve.gov (+ events.yaml)         ├─ Telegram alerts
+  ├─ analysis, risk, outcome tracking (Python)                 └─ MT5 app: you trade manually
+  └─ publishes app + data (gh-pages) and sends Telegram alerts
+```
+
+Why not connected to the MT5 app? The iPhone MT5 app has no interface other apps can use, and the
+MT5 Python connection only runs on Windows. Prices come from Twelve Data's XAU/USD spot feed instead,
+which is close to, but not identical with, your broker's price. Check the spread in your MT5 app and set
+`assumed_spread` in `config.yaml`.
+
+---
+
+## Setup (once, about 20 minutes, everything free)
+
+**1. Free price key.** Sign up at <https://twelvedata.com> and copy your API key. The free plan
+allows 800 requests/day; the bot uses about 4 per run (~380/day).
+
+**2. Telegram alerts (optional but recommended).**
+In Telegram, message **@BotFather** → `/newbot` → copy the *token*. Send your new bot any message.
+Then message **@userinfobot** and copy your numeric *id*.
+
+**3. GitHub project.** Create a free account at <https://github.com>, then a **new public repository**
+(for example `gold-bot`). Upload this project's files to it. From a computer:
+```
+git remote add origin https://github.com/<you>/gold-bot.git
+git push -u origin main
+```
+*Public is required for free scheduled runs and free Pages. No secrets are in the files; your
+signals and the app page will be publicly viewable to anyone who finds the address.*
+
+**4. Secrets.** Repository → *Settings → Secrets and variables → Actions → New repository secret*:
+`TWELVEDATA_API_KEY`, and optionally `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`.
+
+**5. First run.** *Actions* tab → enable workflows if asked → **Gold signal bot** → *Run workflow*.
+Wait for the green tick (about 1 minute).
+
+**6. Turn on the app page.** *Settings → Pages* → Source: *Deploy from a branch* → Branch: **gh-pages** /
+root → Save. After a minute your app is at `https://<you>.github.io/gold-bot/`.
+
+**7. Install on iPhone.** Open that address in **Safari** → Share button → **Add to Home Screen**.
+
+From then on it runs by itself every ~15 minutes (GitHub sometimes delays scheduled runs by a few minutes).
+
+## Daily use
+
+- **Signal tab:** the current verdict per timeframe (M15 and H1 by default), with entry, SL, TP, lot size,
+  the six votes behind it, and what would invalidate it.
+- **NO TRADE** means a valid setup exists but something forbids it: risk limit, margin, news window,
+  spread, or daily limits. The reason is shown.
+- **Telegram** pings you for new signals, take profit or stop loss reached, invalidations, news
+  warnings, data problems and a daily summary. Each alert is sent once.
+- Change settings by editing `config.yaml` on GitHub (the GitHub iPhone app works). The next run uses them.
+
+## How a signal is decided
+
+Six independent votes per direction (max 6). Each kind of evidence can vote only once:
+
+| # | Vote | Rule |
+|---|------|------|
+| 1 | Trend | price > EMA20 > EMA50 > EMA200 (mirror for SELL) |
+| 2 | Higher timeframe | M15→H1, H1→H4 agrees. **Opposing = hard block** |
+| 3 | Momentum | MACD histogram above 0 and rising **and** RSI 50–70 (one vote; they are correlated) |
+| 4 | Structure | fresh break of structure / change of character (last 3 candles) or confirmed chart-pattern breakout |
+| 5 | Location | breakout of, retest of, or bounce with a rejection wick at a level touched ≥ 2 times; or a liquidity sweep |
+| 6 | Trigger | a directional candle pattern (23 patterns, rules in `goldbot/patterns.py`) |
+
+Score ≥ 5 → BUY/SELL · 4 → WAIT (moderate) · otherwise WAIT. Also blocked by abnormal volatility (a candle > 3 ATR),
+by news windows (30 min before to 30 min after FOMC / CPI / jobs reports) and by stale data.
+Only **closed** candles are used, and a signal is only issued if its candle closed in the last 20 minutes.
+
+**Risk:**
+- **Stop:** beyond the nearest swing (kept between 1 and 3 ATR), otherwise 1.5 ATR.
+- **Target:** 2× the stop distance.
+- **Lot size:** (balance × 0.5%) ÷ loss per lot, where the loss includes spread, slippage and commission, rounded *down*.
+- **Rejected when:** the smallest lot breaks the risk limit, margin is too high, the spread is too wide, or the daily loss / signal-count / losing-streak limit is reached.
+- **Never:** martingale, enlarging positions to recover losses, or widening stops.
+
+> **About the $26 account.** On a standard gold contract the smallest trade (0.01 lot) costs about $1 for every $1
+> that gold moves. A typical $8–15 stop therefore risks $8–15, against a limit of $0.13, and the margin for
+> 0.01 lot (~$37 at 1:100, checked with MT5) is above the whole balance. Expect **NO TRADE – RISK LIMIT
+> EXCEEDED** on almost every setup. Those setups are still recorded and scored, so you can judge the strategy
+> before risking money. A cent account or a larger balance would change this.
+
+## Outcomes and statistics
+
+Every signal is followed on 5-minute candles **from its entry time**:
+- **WIN:** take profit is touched.
+- **LOSS:** stop loss is touched. If SL and TP are both touched in the same candle, it counts as a loss.
+- **EXPIRED:** neither is hit within 48 candles; closed at market.
+
+Results are measured in **R**, multiples of the planned loss including costs. The Results tab shows win rate (with a 95% range),
+expectancy (with a 95% range), profit factor, drawdown and losing streaks, broken down by timeframe, session, regime and
+pattern. Fewer than 100 closed signals is too few to judge.
+
+## Research (backtest, patterns, news) – from the iPhone
+
+*Actions → Research (backtest, patterns, news) → Run workflow* (default: M15, 50,000 candles, about 20 API requests).
+It runs on GitHub and adds three sections to the app's **Results** tab:
+
+1. **Backtest:** 7 strategy variants. History is split in time order: 60% train, 20% validation, 20% final test.
+   The best variant is picked on validation only, then the **untouched final test** is reported once, with a verdict:
+   *"Positive and statistically supported"* only if the whole 95% expectancy range is above zero.
+2. **Pattern research:** each of the 23 candle and 15 chart patterns as its own trade (1.5 ATR stop, 1:2, with costs),
+   with and against the trend, by regime.
+3. **News reactions:** gold's move 5 min to 24 h after each FOMC decision (and your `events.yaml` entries).
+
+Treat a pattern or variant that looks great on a small sample as luck until the final test confirms it.
+
+## News calendar
+
+FOMC dates are read automatically from federalreserve.gov. The BLS site (CPI, jobs report) blocks automated
+downloads; the Calendar tab says so. Add those dates to `events.yaml` from <https://www.bls.gov/schedule/>.
+Forecast/consensus numbers are not published by official sources, so "surprise" is not computed.
+
+## Run on a computer (optional)
+
+```
+python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt
+python -m goldbot --demo          # synthetic prices, app at http://127.0.0.1:8000
+python -m goldbot                 # real data (needs TWELVEDATA_API_KEY in .env)
+python -m pytest                  # 41 tests
+```
+`data_source: mt5` also works on Windows with MetaTrader 5 (read-only; it never sends orders).
+
+## Project layout
+
+| Path | Purpose |
+|---|---|
+| `goldbot/datasource.py` | Twelve Data, MT5 (read-only), demo prices; closed-candle filter |
+| `goldbot/indicators.py` | EMA 20/50/200, RSI, MACD, ATR, ADX, Bollinger, volume |
+| `goldbot/patterns.py`, `chartpatterns.py` | 23 candle patterns, 15 chart patterns, each with written rules |
+| `goldbot/structure.py` | swings, BOS/CHoCH, strong levels, breakout/retest, sweeps, FVG, order blocks, Fibonacci, range |
+| `goldbot/signals.py` | six-vote scoring, higher-timeframe filter, invalidation |
+| `goldbot/risk.py` | stops, sizing, costs, margin, all NO TRADE rules |
+| `goldbot/events.py` | FOMC/BLS/manual calendar, news windows |
+| `goldbot/evaluator.py`, `performance.py` | outcome rules, statistics with confidence ranges |
+| `goldbot/engine.py` | one run: analyse → record → alert → evaluate → publish JSON |
+| `goldbot/backtest.py`, `research.py` | walk-forward backtest, strategy comparison, pattern & news research |
+| `goldbot/cloud.py`, `main.py` | GitHub run / local preview |
+| `web/` | the iPhone app (static; reads `data/*.json`) |
+| `.github/workflows/` | the 15-minute bot and the research button |
+
+## Limits (please read)
+
+- No system is 100% accurate; losses can exceed planned risk because of gaps and slippage.
+- No strategy edge has been demonstrated yet. Run the Research workflow on real data and read its verdict.
+- Twelve Data prices can differ slightly from your broker's. Always check the price in MT5 before trading.
+- GitHub may delay or, rarely, skip scheduled runs. If the repository has no activity for 60 days, GitHub pauses
+  the schedule: open *Actions* and re-enable it.
+- The app page and signals are public (public repository). No passwords or keys are ever published.

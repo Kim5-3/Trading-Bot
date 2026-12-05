@@ -1,0 +1,51 @@
+# Gold signal bot settings. Edit on GitHub (the GitHub iPhone app works); the next run uses them.
+# Every key is optional - anything left out uses the default in goldbot/config.py.
+
+symbol: XAU/USD
+data_source: twelvedata        # twelvedata (free key) | mt5 (Windows only) | demo (synthetic)
+timeframes: [M15, H1]          # setup timeframes; each is confirmed by its higher timeframe (M15->H1, H1->H4)
+primary_timeframe: M15
+eval_timeframe: M5             # finer candles used to judge SL/TP after entry
+max_signal_delay_minutes: 20   # ignore setups whose candle closed longer ago than this
+
+# Contract (MetaQuotes-Demo XAUUSD: 100 oz per lot, 0.01 min lot, $1 per 0.01 move per lot)
+contract_size: 100
+volume_min: 0.01
+volume_step: 0.01
+tick_size: 0.01
+tick_value: 1.0
+assumed_spread: 0.25           # USD; check the spread in your MT5 app and adjust
+slippage: 0.10                 # USD per fill
+commission_per_lot: 0.0        # USD round trip per 1.0 lot, if your broker charges one
+leverage: 100
+
+# Signals
+min_score: 5                   # of 6 independent votes
+watch_score: 4
+require_htf_agreement: true
+
+# Risk
+account_balance: 26.0
+risk_percent: 0.5
+reward_risk: 2.0
+daily_max_loss_percent: 2.0
+max_signals_per_day: 6
+max_consecutive_losses: 4
+signal_expiry_candles: 48
+
+# News
+event_block_before_minutes: 30
+event_block_after_minutes: 30
+event_warn_minutes: 60
+
+# Alerts (Telegram)
+notify_buy: true
+notify_sell: true
+notify_no_trade: false         # true = also alert setups blocked by the risk limit
+notify_outcomes: true
+notify_invalidated: true
+notify_events: true
+notify_volatility: true
+notify_data_problems: true
+notify_daily_summary: true
+daily_summary_hour_utc: 21

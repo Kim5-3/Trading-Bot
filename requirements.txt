@@ -1,0 +1,4 @@
+-r requirements-cloud.txt
+pytest>=8.0
+# Optional, Windows only, for data_source: mt5 (read-only):
+MetaTrader5>=5.0.45; sys_platform == "win32"

@@ -1,0 +1,160 @@
+"""Settings (config.yaml) and secrets (environment / .env). Settings are validated on load."""
+from __future__ import annotations
+
+import os
+from dataclasses import asdict, dataclass, field, fields
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+
+TIMEFRAME_MINUTES = {"M5": 5, "M15": 15, "M30": 30, "H1": 60, "H4": 240, "D1": 1440}
+# Higher timeframe used to confirm direction for each setup timeframe.
+HIGHER_TF = {"M5": "M30", "M15": "H1", "M30": "H4", "H1": "H4", "H4": "D1"}
+
+
+@dataclass
+class Settings:
+    # ---- market data
+    symbol: str = "XAU/USD"
+    data_source: str = "twelvedata"     # "twelvedata" (free key), "mt5" (Windows only) or "demo"
+    timeframes: list[str] = field(default_factory=lambda: ["M15", "H1"])
+    primary_timeframe: str = "M15"
+    eval_timeframe: str = "M5"          # finer candles used to judge SL/TP hits after entry
+    candles: int = 1000                 # per request; >= 600 so EMA200 is settled
+    max_signal_delay_minutes: int = 20  # only signal on a candle that closed this recently
+    stale_after_minutes: int = 20       # newest price older than this (market open) = stale
+
+    # ---- contract (used when the data source has no broker spec; values from MetaQuotes-Demo XAUUSD)
+    contract_size: float = 100.0
+    volume_min: float = 0.01
+    volume_step: float = 0.01
+    volume_max: float = 100.0
+    tick_size: float = 0.01
+    tick_value: float = 1.0             # USD per tick per 1.0 lot
+    digits: int = 2
+    assumed_spread: float = 0.25        # USD; free feeds have no broker spread
+    commission_per_lot: float = 0.0     # USD round-trip per 1.0 lot
+    slippage: float = 0.10              # USD per fill, added to entry and SL exits
+    leverage: float = 100.0
+
+    # ---- signal
+    min_score: int = 5                  # of 6 -> BUY/SELL
+    watch_score: int = 4                # -> WAIT (moderate setup)
+    require_htf_agreement: bool = True  # never signal against the higher timeframe
+    abnormal_range_atr: float = 3.0     # signal candle range > this x ATR -> no signal
+
+    # ---- risk
+    account_balance: float = 26.0
+    risk_percent: float = 0.5
+    reward_risk: float = 2.0
+    sl_atr_multiplier: float = 1.5      # used when no usable swing point
+    sl_min_atr: float = 1.0
+    sl_max_atr: float = 3.0
+    max_spread_fraction_of_sl: float = 0.25
+    max_margin_fraction: float = 0.5    # margin for the suggested lots must be <= this x balance
+    daily_max_loss_percent: float = 2.0
+    max_signals_per_day: int = 6
+    max_consecutive_losses: int = 4     # pause new tradable signals for the rest of the UTC day
+    signal_expiry_candles: int = 48     # in setup-timeframe candles
+
+    # ---- news / events
+    event_block_before_minutes: int = 30
+    event_block_after_minutes: int = 30
+    event_warn_minutes: int = 60
+
+    # ---- notifications
+    notify_buy: bool = True
+    notify_sell: bool = True
+    notify_no_trade: bool = False       # setups blocked by risk/event limits
+    notify_outcomes: bool = True
+    notify_invalidated: bool = True
+    notify_events: bool = True
+    notify_volatility: bool = True
+    notify_data_problems: bool = True
+    notify_daily_summary: bool = True
+    daily_summary_hour_utc: int = 21
+
+    # ---- local preview server
+    host: str = "127.0.0.1"
+    port: int = 8000
+    poll_seconds: int = 60
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+RANGES = {
+    "candles": (300, 5000), "max_signal_delay_minutes": (1, 240), "stale_after_minutes": (5, 1440),
+    "contract_size": (0.001, 1e7), "volume_min": (1e-4, 1e4), "volume_step": (1e-4, 1e4),
+    "volume_max": (1e-4, 1e6), "tick_size": (1e-6, 100), "tick_value": (1e-6, 1e6), "digits": (0, 6),
+    "assumed_spread": (0, 50), "commission_per_lot": (0, 1000), "slippage": (0, 50), "leverage": (1, 5000),
+    "min_score": (1, 6), "watch_score": (0, 6), "abnormal_range_atr": (1, 20),
+    "account_balance": (0.01, 1e9), "risk_percent": (0.01, 5.0), "reward_risk": (0.5, 10.0),
+    "sl_atr_multiplier": (0.3, 10.0), "sl_min_atr": (0.1, 10), "sl_max_atr": (0.5, 20),
+    "max_spread_fraction_of_sl": (0.01, 1.0), "max_margin_fraction": (0.01, 1.0),
+    "daily_max_loss_percent": (0.1, 50.0), "max_signals_per_day": (1, 100), "max_consecutive_losses": (1, 50),
+    "signal_expiry_candles": (1, 1000), "event_block_before_minutes": (0, 720),
+    "event_block_after_minutes": (0, 720), "event_warn_minutes": (0, 1440),
+    "daily_summary_hour_utc": (0, 23), "port": (1, 65535), "poll_seconds": (5, 3600),
+}
+
+
+def validate(s: Settings) -> None:
+    for key, (lo, hi) in RANGES.items():
+        v = getattr(s, key)
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not lo <= v <= hi:
+            raise ValueError(f"config: '{key}' must be a number between {lo} and {hi} (got {v!r})")
+    for tf in [*s.timeframes, s.primary_timeframe, s.eval_timeframe]:
+        if tf not in TIMEFRAME_MINUTES:
+            raise ValueError(f"config: unknown timeframe {tf!r}; use {list(TIMEFRAME_MINUTES)}")
+    for tf in s.timeframes:
+        if tf not in HIGHER_TF:
+            raise ValueError(f"config: {tf} has no higher timeframe; setup timeframes must be M5..H4")
+        if TIMEFRAME_MINUTES[s.eval_timeframe] > TIMEFRAME_MINUTES[tf]:
+            raise ValueError("config: eval_timeframe must not be larger than any setup timeframe")
+    if s.primary_timeframe not in s.timeframes:
+        raise ValueError("config: primary_timeframe must be one of timeframes")
+    if s.watch_score > s.min_score:
+        raise ValueError("config: watch_score cannot be above min_score")
+    if s.sl_min_atr > s.sl_max_atr:
+        raise ValueError("config: sl_min_atr cannot be above sl_max_atr")
+    if s.data_source not in ("twelvedata", "mt5", "demo"):
+        raise ValueError("config: data_source must be twelvedata, mt5 or demo")
+
+
+def load_settings(path: Path | None = None) -> Settings:
+    path = path or ROOT / "config.yaml"
+    s = Settings()
+    if path.exists():
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        known = {f.name for f in fields(Settings)}
+        unknown = set(data) - known
+        if unknown:
+            raise ValueError(f"Unknown keys in {path.name}: {sorted(unknown)}")
+        for k, v in data.items():
+            setattr(s, k, v)
+    s.timeframes = [str(t).upper() for t in s.timeframes]
+    s.primary_timeframe = str(s.primary_timeframe).upper()
+    s.eval_timeframe = str(s.eval_timeframe).upper()
+    validate(s)
+    return s
+
+
+def load_env(path: Path | None = None) -> None:
+    """Minimal .env loader: KEY=VALUE lines; real environment variables win."""
+    path = path or ROOT / ".env"
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+def secret(name: str, default: str | None = None) -> str | None:
+    value = os.environ.get(name, default)
+    return value if value else default

@@ -1,0 +1,370 @@
+"""One analysis run: data -> analysis (with higher timeframe) -> risk -> record/alert ->
+evaluate open signals -> write the JSON files the iPhone app reads.
+
+Designed to run as a short job (GitHub Actions every ~15 min) or in a local loop. All state lives
+in SQLite, so runs are independent and restarts are safe.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import math
+from collections import deque
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from . import events as ev
+from .config import HIGHER_TF, TIMEFRAME_MINUTES, Settings
+from .datasource import DataSourceError, closed_only
+from .db import Database, session_of
+from .evaluator import evaluate
+from .indicators import MIN_BARS, add_indicators
+from .notifier import Notifier, format_signal
+from .performance import performance, stats
+from .risk import (NO_TRADE_COUNT, NO_TRADE_DAILY, NO_TRADE_EVENT, NO_TRADE_STREAK, OK, net_r, plan_trade)
+from .signals import analyze, htf_trend
+
+log = logging.getLogger(__name__)
+
+
+class MemoryLog(logging.Handler):
+    """Keeps recent log lines for the app's System log screen."""
+
+    def __init__(self, size=200):
+        super().__init__(logging.INFO)
+        self.lines: deque = deque(maxlen=size)
+
+    def emit(self, record):
+        self.lines.append({"time": datetime.fromtimestamp(record.created, timezone.utc).isoformat(timespec="seconds"),
+                           "level": record.levelname, "msg": record.getMessage()})
+
+
+def market_state(now: datetime) -> str:
+    """Approximate spot-gold hours (UTC): closed Fri 21:00 -> Sun 22:00, daily break 21:00-22:00."""
+    wd, h = now.weekday(), now.hour
+    if (wd == 4 and h >= 21) or wd == 5 or (wd == 6 and h < 22):
+        return "closed"
+    if h == 21:
+        return "break"
+    return "open"
+
+
+def _json_default(o):
+    if isinstance(o, (np.integer,)):
+        return int(o)
+    if isinstance(o, (np.floating,)):
+        return None if math.isnan(o) else float(o)
+    if isinstance(o, (datetime, pd.Timestamp)):
+        return o.isoformat()
+    return str(o)
+
+
+def write_json(path: Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, default=_json_default, allow_nan=False, indent=1), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _clean(o):
+    """Replace NaN/inf so the JSON is valid for the browser."""
+    if isinstance(o, float):
+        return None if not math.isfinite(o) else o
+    if isinstance(o, dict):
+        return {k: _clean(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_clean(v) for v in o]
+    return o
+
+
+class Engine:
+    def __init__(self, settings: Settings, source, db: Database, notifier: Notifier, site_dir: Path,
+                 events_file: Path, site_url: str | None = None, memlog: MemoryLog | None = None, backups: bool = True):
+        self.s, self.source, self.db, self.notifier = settings, source, db, notifier
+        self.site_dir, self.events_file, self.site_url = Path(site_dir), Path(events_file), site_url
+        self.memlog = memlog
+        self.backups = backups
+        self.data_dir = self.site_dir / "data"
+
+    # ================================================================ public
+    def run_once(self, now: datetime | None = None) -> dict:
+        now = now or datetime.now(timezone.utc)
+        s = self.s
+        status: dict = {"updated_at": now.isoformat(timespec="seconds"), "symbol": s.symbol,
+                        "data_source": s.data_source, "primary_timeframe": s.primary_timeframe,
+                        "mode": "signals-only", "errors": [], "timeframes": {}}
+        events, ev_status = self._events(now, status)
+        risk_ev = ev.event_risk(events, now, s.event_block_before_minutes, s.event_block_after_minutes,
+                                s.event_warn_minutes)
+        status["events"] = {
+            "blocking": risk_ev.blocking.__dict__ if risk_ev.blocking else None,
+            "warning": risk_ev.warning.__dict__ if risk_ev.warning else None,
+            "upcoming": [e.__dict__ for e in risk_ev.upcoming], "sources": ev_status,
+            "window": {"before": s.event_block_before_minutes, "after": s.event_block_after_minutes}}
+        if risk_ev.warning and s.notify_events and self.db.alert_once(f"event:{risk_ev.warning.time}:{risk_ev.warning.name}"):
+            mins = int((risk_ev.warning.dt - now).total_seconds() // 60)
+            self.notifier.send(f"📅 {risk_ev.warning.name} in {mins} min ({risk_ev.warning.dt:%H:%M} UTC).\n"
+                               f"New signals pause {s.event_block_before_minutes} min before until "
+                               f"{s.event_block_after_minutes} min after.")
+
+        market = market_state(now)
+        status["market"] = {"state": market, "message": {"closed": "Market closed (weekend)",
+                                                         "break": "Daily trading break",
+                                                         "open": "Market open"}[market]}
+        if market == "closed":
+            status["market"]["message"] += " – no data requests until it reopens"
+            self._finish(now, status)
+            return status
+
+        try:
+            self._analyse(now, status, risk_ev)
+        except DataSourceError as exc:
+            log.error("Data error: %s", exc)
+            status["errors"].append(str(exc))
+            status["market"].update(state="error", message=str(exc))
+            self._data_problem(str(exc), now)
+        self._finish(now, status)
+        return status
+
+    # ================================================================ steps
+    def _events(self, now, status):
+        try:
+            return ev.refresh(self.data_dir / "events_cache.json", self.events_file, now)
+        except Exception as exc:
+            log.warning("Event calendar error: %s", exc)
+            status["errors"].append(f"Event calendar: {exc}")
+            return [], [f"Event calendar error: {exc}"]
+
+    def _analyse(self, now, status, risk_ev):
+        s = self.s
+        self.source.connect()
+        spec = self.source.symbol_spec()
+        balance = s.account_balance
+        candles: dict[str, pd.DataFrame] = {}
+
+        def get(tf):
+            if tf not in candles:
+                candles[tf] = self.source.candles(tf, s.candles)
+            return candles[tf]
+
+        eval_df = get(s.eval_timeframe)
+        tick = self.source.tick()
+        age_min = (now - tick.time).total_seconds() / 60
+        stale = market_state(now) == "open" and age_min > s.stale_after_minutes
+        status["price"] = {"bid": tick.bid, "ask": tick.ask, "spread": round(tick.spread, spec.digits),
+                           "time": tick.time.isoformat(timespec="seconds"), "age_minutes": round(age_min, 1)}
+        if stale:
+            status["market"].update(state="stale", message=f"Latest price is {age_min:.0f} min old")
+            self._data_problem(f"Market data is {age_min:.0f} minutes old", now)
+        else:
+            self.db.put("data_problem", None)
+
+        block = self._account_block(now, risk_ev)
+        status["account"] = {"balance": balance, "currency": "USD", "risk_percent": s.risk_percent,
+                             "risk_amount": round(balance * s.risk_percent / 100, 2), "block": block,
+                             "min_lot": spec.volume_min, "contract_size": spec.contract_size,
+                             "leverage": s.leverage}
+
+        for tf in s.timeframes:
+            try:
+                status["timeframes"][tf] = self._timeframe(tf, get, tick, spec, balance, block, stale, now)
+            except DataSourceError:
+                raise
+            except Exception as exc:  # one bad timeframe must not stop the others
+                log.exception("Analysis failed for %s", tf)
+                status["timeframes"][tf] = {"error": f"{type(exc).__name__}: {exc}"}
+                status["errors"].append(f"{tf}: {exc}")
+
+        self._evaluate_open(eval_df, get, now)
+        status["requests_used"] = getattr(self.source, "requests_made", None)
+
+    def _account_block(self, now, risk_ev) -> str | None:
+        s = self.s
+        if risk_ev.blocking:
+            return NO_TRADE_EVENT
+        day = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+        today = self.db.query("created_at >= ?", (day,))
+        if len([r for r in today if r["risk_status"] == OK]) >= s.max_signals_per_day:
+            return NO_TRADE_COUNT
+        closed_ok = self.db.query("risk_status='OK' AND outcome IN ('WIN','LOSS','EXPIRED')", order="outcome_time")
+        lost_today = -sum(min(r["r_multiple"] or 0, 0) for r in closed_ok if (r["outcome_time"] or "") >= day)
+        if lost_today * s.risk_percent >= s.daily_max_loss_percent:
+            return NO_TRADE_DAILY
+        streak = 0
+        for r in reversed(closed_ok):
+            if (r["r_multiple"] or 0) > 0:
+                break
+            streak += 1
+        if streak >= s.max_consecutive_losses and closed_ok and (closed_ok[-1]["outcome_time"] or "") >= day:
+            return NO_TRADE_STREAK
+        return None
+
+    def _timeframe(self, tf, get, tick, spec, balance, block, stale, now) -> dict:
+        s = self.s
+        closed = closed_only(get(tf), tf, now)
+        if len(closed) < MIN_BARS:
+            return {"error": f"Need {MIN_BARS} closed {tf} candles, got {len(closed)}"}
+        ind = add_indicators(closed)
+        htf = HIGHER_TF[tf]
+        htf_closed = add_indicators(closed_only(get(htf), htf, now))
+        a = analyze(ind, tf, htf_closed, htf, s.min_score, s.watch_score, s.require_htf_agreement,
+                    s.abnormal_range_atr)
+        close_time = pd.Timestamp(ind["time"].iloc[-1]) + pd.Timedelta(minutes=TIMEFRAME_MINUTES[tf])
+        delay = (pd.Timestamp(now) - close_time).total_seconds() / 60
+        fresh = delay <= s.max_signal_delay_minutes
+
+        if any("Abnormal volatility" in b for b in a.blockers) and s.notify_volatility \
+                and self.db.alert_once(f"vol:{tf}:{a.candle_time}"):
+            self.notifier.send(f"⚠️ Abnormal volatility on {s.symbol} {tf}: {a.blockers[0]}. Signals paused for this candle.")
+
+        plan, final, reason = None, "WAIT", None
+        if a.direction and a.action in ("BUY", "SELL"):
+            p = plan_trade(a.action, tick.bid, tick.ask, a.indicators["atr"], spec, s, balance,
+                           a.stop_anchor, block if not stale else None)
+            plan = p.to_dict()
+            # Invalidation must match the stop actually used (structure level only if the stop is built on it)
+            other = "bearish" if a.action == "BUY" else "bullish"
+            a.invalidation = [f"Stop loss {p.sl:.2f} is hit"]
+            if p.sl_basis == "structure" and a.stop_anchor:
+                a.invalidation.append(f"Close {'below' if a.action == 'BUY' else 'above'} {a.stop_anchor:.2f} (structure)")
+            a.invalidation += [f"{a.htf} trend turns {other}", "An opposite signal appears on this timeframe"]
+            if stale:
+                final, reason = "NO TRADE", "Market data stale"
+            elif p.status != OK:
+                final, reason = "NO TRADE", p.status_text
+            else:
+                final = a.action
+            if fresh and not stale:
+                self._record(a, plan, final, tick, now)
+        elif a.blockers and a.direction and a.score >= s.min_score:
+            final, reason = "WAIT", a.blockers[0]
+        return {"analysis": a.to_dict(), "plan": plan, "final_action": final, "final_reason": reason,
+                "fresh": fresh, "delay_minutes": round(delay, 1), "last_closed_candle": close_time.isoformat()}
+
+    def _record(self, a, plan: dict, final: str, tick, now):
+        s, tf, d = self.s, a.timeframe, plan["direction"]
+        for o in self.db.open_signals(tf):
+            if o["direction"] == d:
+                return  # one active signal per direction & timeframe
+        for o in self.db.open_signals(tf):  # opposite open signal on this timeframe -> invalidated
+            if o["direction"] != d and not o["invalidated_at"]:
+                self._invalidate(o, "Opposite signal on the same timeframe", now)
+        expires = now + timedelta(minutes=TIMEFRAME_MINUTES[tf] * s.signal_expiry_candles)
+        row = {
+            "created_at": now.isoformat(timespec="seconds"), "symbol": s.symbol, "timeframe": tf,
+            "candle_time": a.candle_time, "direction": d, "score": a.score, "grade": a.grade, "trend": a.trend,
+            "htf_trend": a.htf_trend, "regime": a.regime, "session": session_of(now), "price": tick.bid,
+            "entry": plan["entry"], "sl": plan["sl"], "tp": plan["tp"], "sl_basis": plan["sl_basis"],
+            "reward_risk": plan["reward_risk"], "net_reward_risk": plan["net_reward_risk"],
+            "spread": plan["spread"], "slippage": plan["slippage"], "commission_per_lot": plan["commission_per_lot"],
+            "lots": plan["lots"], "risk_amount": plan["risk_amount"], "potential_loss": plan["potential_loss"],
+            "potential_profit": plan["potential_profit"], "min_lot_risk": plan["min_lot_risk"],
+            "loss_per_lot": plan["loss_per_lot"], "risk_status": plan["status"],
+            "entry_time": now.isoformat(timespec="seconds"), "expires_at": expires.isoformat(timespec="seconds"),
+            "indicators": a.indicators, "reasons": a.bull_reasons if d == "BUY" else a.bear_reasons,
+            "patterns": a.patterns, "chart_patterns": [c for c in a.chart_patterns if c["status"] == "confirmed"],
+            "structure": {k: a.structure.get(k) for k in ("trend", "bos", "choch", "support", "resistance", "breakout",
+                                                           "retest", "bounce", "sweep")},
+            "invalidation": a.invalidation,
+        }
+        sid = self.db.insert_signal(row)
+        if sid is None:
+            return
+        log.info("New %s %s signal #%s score=%s status=%s", tf, d, sid, a.score, plan["status"])
+        want = (s.notify_buy if d == "BUY" else s.notify_sell) if plan["status"] == OK else s.notify_no_trade
+        if want and self.db.alert_once(f"signal:{sid}"):
+            self.notifier.send(format_signal(s.symbol, a.to_dict(), plan, final, self.site_url))
+
+    def _invalidate(self, sig: dict, reason: str, now):
+        self.db.update_signal(sig["id"], invalidated_at=now.isoformat(timespec="seconds"), invalidated_reason=reason)
+        if self.s.notify_invalidated and self.db.alert_once(f"invalid:{sig['id']}"):
+            self.notifier.send(f"⚠️ {sig['direction']} {sig['timeframe']} signal #{sig['id']} invalidated: {reason}.\n"
+                               f"(Still tracked to SL/TP for statistics.)")
+
+    def _evaluate_open(self, eval_df, get, now):
+        s = self.s
+        eval_mins = TIMEFRAME_MINUTES[s.eval_timeframe]
+        for sig in self.db.open_signals():
+            entry_time = datetime.fromisoformat(sig["entry_time"])
+            df, mins = eval_df, eval_mins
+            if df.empty or pd.Timestamp(df["time"].iloc[0]) > pd.Timestamp(entry_time):
+                df, mins = get(sig["timeframe"]), TIMEFRAME_MINUTES[sig["timeframe"]]  # fine data no longer covers it
+            out = evaluate(sig["direction"], sig["sl"], sig["tp"], sig["spread"] or 0.0, df, mins, entry_time,
+                           datetime.fromisoformat(sig["expires_at"]), now)
+            if out.outcome == "OPEN":
+                self._check_invalidation(sig, get, now)
+                continue
+            r = net_r(sig["direction"], sig["entry"], out.exit_price, out.exit_kind, abs(sig["entry"] - sig["sl"]),
+                      sig["slippage"] or 0, sig["commission_per_lot"] or 0, self.source.symbol_spec().tick_size,
+                      self.source.symbol_spec().tick_value)
+            pnl = round(r * (sig["potential_loss"] or 0), 2)
+            self.db.update_signal(sig["id"], outcome=out.outcome, outcome_time=out.exit_time,
+                                  exit_price=out.exit_price, exit_kind=out.exit_kind, r_multiple=r, pnl=pnl)
+            log.info("Signal #%s %s (%+.2fR)", sig["id"], out.outcome, r)
+            if s.notify_outcomes and self.db.alert_once(f"outcome:{sig['id']}"):
+                what = {"WIN": "✅ TAKE PROFIT reached", "LOSS": "❌ STOP LOSS reached", "EXPIRED": "⌛ expired"}[out.outcome]
+                self.notifier.send(f"{what}\n{sig['direction']} {sig['timeframe']} #{sig['id']} · exit ~{out.exit_price:.2f} "
+                                   f"({r:+.2f}R after costs)")
+
+    def _check_invalidation(self, sig, get, now):
+        if sig["invalidated_at"]:
+            return
+        htf = HIGHER_TF[sig["timeframe"]]
+        trend = htf_trend(add_indicators(closed_only(get(htf), htf, now)))
+        against = (sig["direction"] == "BUY" and trend == "bearish") or (sig["direction"] == "SELL" and trend == "bullish")
+        if against and sig.get("htf_trend") != trend:  # only a CHANGE after entry invalidates
+            self._invalidate(sig, f"{htf} trend turned {trend}", now)
+
+    def _data_problem(self, message: str, now):
+        if self.db.get("data_problem"):
+            return  # already alerted for this episode
+        self.db.put("data_problem", {"since": now.isoformat(), "message": message})
+        if self.s.notify_data_problems:
+            self.notifier.send(f"⚠️ Gold bot data problem: {message}. No new signals until data is live again.")
+
+    # ================================================================ outputs
+    def _finish(self, now, status):
+        s = self.s
+        rows = self.db.all_signals()
+        status["latest_signal"] = rows[-1] if rows else None
+        status["settings"] = {k: getattr(s, k) for k in (
+            "timeframes", "min_score", "watch_score", "require_htf_agreement", "account_balance", "risk_percent",
+            "reward_risk", "sl_atr_multiplier", "sl_min_atr", "sl_max_atr", "assumed_spread", "slippage",
+            "commission_per_lot", "leverage", "max_margin_fraction", "daily_max_loss_percent", "max_signals_per_day",
+            "max_consecutive_losses", "signal_expiry_candles", "max_signal_delay_minutes",
+            "event_block_before_minutes", "event_block_after_minutes", "eval_timeframe")}
+        status["telegram"] = self.notifier.enabled
+        self._daily_summary(now, rows)
+        self._backup(now)
+        d = self.data_dir
+        write_json(d / "status.json", _clean(status))
+        write_json(d / "signals.json", _clean(rows[-300:][::-1]))
+        write_json(d / "performance.json", _clean(performance(rows)))
+        if self.memlog:
+            write_json(d / "log.json", list(self.memlog.lines)[::-1])
+
+    def _daily_summary(self, now, rows):
+        s = self.s
+        today = now.date().isoformat()
+        if not s.notify_daily_summary or now.hour < s.daily_summary_hour_utc or self.db.get("summary_date") == today:
+            return
+        self.db.put("summary_date", today)
+        day = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+        created = [r for r in rows if r["created_at"] >= day]
+        closed = [r for r in rows if (r.get("outcome_time") or "") >= day and r["outcome"] != "OPEN"]
+        st = stats(closed)
+        self.notifier.send(f"📊 Daily summary {today}\nNew signals: {len(created)} "
+                           f"({sum(1 for r in created if r['risk_status'] == OK)} within risk)\n"
+                           f"Closed: {st['closed']} · wins {st['wins']} · losses {st['losses']} · {st['total_r']:+.2f}R")
+
+    def _backup(self, now):
+        if not self.backups or self.db.path == ":memory:" or self.db.get("backup_date") == now.date().isoformat():
+            return
+        dest = Path(self.db.path).parent / "backups" / f"goldbot-{now:%Y%m%d}.db"
+        self.db.backup(dest)
+        for old in sorted(dest.parent.glob("goldbot-*.db"))[:-7]:
+            old.unlink()
+        self.db.put("backup_date", now.date().isoformat())
