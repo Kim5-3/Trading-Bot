@@ -99,6 +99,10 @@ class Engine:
         status: dict = {"updated_at": now.isoformat(timespec="seconds"), "symbol": s.symbol,
                         "data_source": s.data_source, "primary_timeframe": s.primary_timeframe,
                         "mode": "signals-only", "errors": [], "timeframes": {}}
+        if self.notifier.enabled and self.db.alert_once("telegram:connected"):
+            self.notifier.send(f"✅ Gold bot connected. You will get {s.symbol} alerts here: new signals, take profit / "
+                               f"stop loss, news warnings, data problems and a daily summary. Signals only - "
+                               f"you place trades yourself.")
         events, ev_status = self._events(now, status)
         risk_ev = ev.event_risk(events, now, s.event_block_before_minutes, s.event_block_after_minutes,
                                 s.event_warn_minutes)

@@ -165,3 +165,13 @@ def test_tracking_config_validation():
         validate(Settings(track_setups=["Holy grail"]))
     with pytest.raises(ValueError):
         validate(Settings(track_timeframes=["H4"]))
+
+
+def test_telegram_connected_message_sent_once(tmp_path):
+    s, src, db, n, eng = make(tmp_path)
+    n.token, n.chat_id = "x", "1"
+    n.send = lambda text: n.sent.append(text) or True       # no network
+    sat = datetime(2026, 11, 28, 12, tzinfo=timezone.utc)   # works even when the market is closed
+    eng.run_once(sat)
+    eng.run_once(sat + timedelta(minutes=15))
+    assert sum("connected" in m for m in n.sent) == 1
