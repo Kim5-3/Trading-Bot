@@ -24,6 +24,14 @@ min_score: 5                   # of 6 independent votes
 watch_score: 4
 require_htf_agreement: true
 
+# Quality filters - all OFF. Switch one on only if the Research backtest shows it helps on the
+# unseen final-test period (Results tab). Sessions by UTC hour: Asia 21-07, London 07-12,
+# London/NY overlap 12-16, New York 16-21.
+sessions: [Asia, London, London/NY overlap, New York]
+min_adx: 0                     # e.g. 20 = only signal when the trend is strong
+max_extension_atr: 0           # e.g. 1.5 = skip if price ran > 1.5 ATR away from EMA20 (chasing)
+require_trend_vote: false      # true = EMA20 > EMA50 > EMA200 trend must agree
+
 # Risk
 account_balance: 26.0
 risk_percent: 0.5

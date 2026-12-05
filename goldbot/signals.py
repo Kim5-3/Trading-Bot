@@ -76,6 +76,32 @@ def htf_trend(htf_closed: pd.DataFrame | None) -> str:
     return "sideways"
 
 
+def quality_filters(a: "Analysis", s, close_time) -> list[str]:
+    """Optional filters from settings, shared by the live engine and the backtest.
+    Returns the reasons a BUY/SELL setup is filtered out (empty = passes)."""
+    from .db import session_of  # local import: db does not depend on signals
+    d = a.direction
+    if not d:
+        return []
+    out = []
+    sess = session_of(pd.Timestamp(close_time).to_pydatetime())
+    if sess not in s.sessions:
+        out.append(f"Session filter: {sess} not in allowed sessions")
+    adx = a.indicators.get("adx")
+    if s.min_adx and (adx is None or adx < s.min_adx):
+        out.append(f"Trend too weak: ADX {adx if adx is None else round(adx)} < {s.min_adx:g}")
+    atr, ema20 = a.indicators.get("atr"), a.indicators.get("ema20")
+    if s.max_extension_atr and atr and ema20 is not None:
+        ext = abs(a.close - ema20) / atr
+        if ext > s.max_extension_atr:
+            out.append(f"Price stretched {ext:.1f} ATR from EMA20 (chasing)")
+    if s.require_trend_vote:
+        reasons = a.bull_reasons if d == "BUY" else a.bear_reasons
+        if not any(r.startswith("Trend:") for r in reasons):
+            out.append("EMA trend vote missing")
+    return out
+
+
 def analyze(df: pd.DataFrame, timeframe: str, htf_closed: pd.DataFrame | None = None, htf_name: str | None = None,
             min_score: int = 5, watch_score: int = 4, require_htf: bool = True,
             abnormal_range_atr: float = 3.0) -> Analysis:

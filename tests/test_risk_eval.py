@@ -168,3 +168,7 @@ def test_config_validation():
         validate(Settings(timeframes=["M15"], primary_timeframe="H1"))
     with pytest.raises(ValueError):
         validate(Settings(timeframes=["D1"], primary_timeframe="D1"))
+    with pytest.raises(ValueError):
+        validate(Settings(sessions=["Tokyo"]))
+    with pytest.raises(ValueError):
+        validate(Settings(sessions=[]))

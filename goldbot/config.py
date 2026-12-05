@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parent.parent
 TIMEFRAME_MINUTES = {"M5": 5, "M15": 15, "M30": 30, "H1": 60, "H4": 240, "D1": 1440}
 # Higher timeframe used to confirm direction for each setup timeframe.
 HIGHER_TF = {"M5": "M30", "M15": "H1", "M30": "H4", "H1": "H4", "H4": "D1"}
+# Trading sessions by UTC hour of the signal candle's close (see db.session_of).
+SESSIONS = ("Asia", "London", "London/NY overlap", "New York")
 
 
 @dataclass
@@ -44,6 +46,11 @@ class Settings:
     watch_score: int = 4                # -> WAIT (moderate setup)
     require_htf_agreement: bool = True  # never signal against the higher timeframe
     abnormal_range_atr: float = 3.0     # signal candle range > this x ATR -> no signal
+    # Quality filters (off by default; switch on only what the Research backtest supports on unseen data)
+    sessions: list[str] = field(default_factory=lambda: list(SESSIONS))  # sessions allowed to signal (UTC)
+    min_adx: float = 0.0                # trend strength required (ADX); 0 = off
+    max_extension_atr: float = 0.0      # skip if price is more than this x ATR from EMA20 (chasing); 0 = off
+    require_trend_vote: bool = False    # the EMA20>50>200 trend vote must be one of the votes
 
     # ---- risk
     account_balance: float = 26.0
@@ -91,6 +98,7 @@ RANGES = {
     "volume_max": (1e-4, 1e6), "tick_size": (1e-6, 100), "tick_value": (1e-6, 1e6), "digits": (0, 6),
     "assumed_spread": (0, 50), "commission_per_lot": (0, 1000), "slippage": (0, 50), "leverage": (1, 5000),
     "min_score": (1, 6), "watch_score": (0, 6), "abnormal_range_atr": (1, 20),
+    "min_adx": (0, 100), "max_extension_atr": (0, 20),
     "account_balance": (0.01, 1e9), "risk_percent": (0.01, 5.0), "reward_risk": (0.5, 10.0),
     "sl_atr_multiplier": (0.3, 10.0), "sl_min_atr": (0.1, 10), "sl_max_atr": (0.5, 20),
     "max_spread_fraction_of_sl": (0.01, 1.0), "max_margin_fraction": (0.01, 1.0),
@@ -116,6 +124,8 @@ def validate(s: Settings) -> None:
             raise ValueError("config: eval_timeframe must not be larger than any setup timeframe")
     if s.primary_timeframe not in s.timeframes:
         raise ValueError("config: primary_timeframe must be one of timeframes")
+    if not s.sessions or any(x not in SESSIONS for x in s.sessions):
+        raise ValueError(f"config: sessions must be a non-empty list from {list(SESSIONS)}")
     if s.watch_score > s.min_score:
         raise ValueError("config: watch_score cannot be above min_score")
     if s.sl_min_atr > s.sl_max_atr:

@@ -76,6 +76,11 @@ Score ≥ 5 → BUY/SELL · 4 → WAIT (moderate) · otherwise WAIT. Also blocke
 by news windows (30 min before to 30 min after FOMC / CPI / jobs reports) and by stale data.
 Only **closed** candles are used, and a signal is only issued if its candle closed in the last 20 minutes.
 
+**Optional quality filters** (all off by default, in `config.yaml`): allowed `sessions`, minimum trend
+strength `min_adx`, no chasing `max_extension_atr`, and `require_trend_vote`. A filtered setup shows as WAIT
+with the reason. The Research backtest tests each filter alone and combined; switch one on only if it
+improves the **final test** on unseen data. Any filter can make the *win rate* look higher on a small sample by luck.
+
 **Risk:**
 - **Stop:** beyond the nearest swing (kept between 1 and 3 ATR), otherwise 1.5 ATR.
 - **Target:** 2× the stop distance.
@@ -102,10 +107,10 @@ pattern. Fewer than 100 closed signals is too few to judge.
 
 ## Research (backtest, patterns, news) – from the iPhone
 
-*Actions → Research (backtest, patterns, news) → Run workflow* (default: M15, 50,000 candles, about 20 API requests).
+*Actions → Research (backtest, patterns, news) → Run workflow* (default: M15 and H1, 50,000 candles each, about 40 API requests).
 It runs on GitHub and adds three sections to the app's **Results** tab:
 
-1. **Backtest:** 7 strategy variants. History is split in time order: 60% train, 20% validation, 20% final test.
+1. **Backtest:** 14 strategy variants (targets, scores, stops, and each quality filter alone and combined). History is split in time order: 60% train, 20% validation, 20% final test.
    The best variant is picked on validation only, then the **untouched final test** is reported once, with a verdict:
    *"Positive and statistically supported"* only if the whole 95% expectancy range is above zero.
 2. **Pattern research:** each of the 23 candle and 15 chart patterns as its own trade (1.5 ATR stop, 1:2, with costs),
@@ -126,7 +131,7 @@ Forecast/consensus numbers are not published by official sources, so "surprise" 
 python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt
 python -m goldbot --demo          # synthetic prices, app at http://127.0.0.1:8000
 python -m goldbot                 # real data (needs TWELVEDATA_API_KEY in .env)
-python -m pytest                  # 41 tests
+python -m pytest                  # 43 tests
 ```
 `data_source: mt5` also works on Windows with MetaTrader 5 (read-only; it never sends orders).
 

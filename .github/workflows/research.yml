@@ -3,9 +3,9 @@ name: Research (backtest, patterns, news)
 on:
   workflow_dispatch:
     inputs:
-      timeframe:
-        description: "Setup timeframe (M5, M15, M30, H1, H4)"
-        default: "M15"
+      timeframes:
+        description: "Setup timeframes, comma separated (M5, M15, M30, H1, H4)"
+        default: "M15,H1"
       bars:
         description: "Candles of history to download (5000 per API request)"
         default: "50000"
@@ -35,27 +35,27 @@ jobs:
       - run: pip install -r requirements-cloud.txt
       - name: Check inputs
         env:
-          TF: ${{ inputs.timeframe }}
+          TFS: ${{ inputs.timeframes }}
           BARS: ${{ inputs.bars }}
         run: |
-          [[ "$TF" =~ ^(M5|M15|M30|H1|H4)$ ]] || { echo "timeframe must be M5, M15, M30, H1 or H4"; exit 1; }
+          [[ "$TFS" =~ ^(M5|M15|M30|H1|H4)(,(M5|M15|M30|H1|H4))*$ ]] || { echo "timeframes must be like M15,H1"; exit 1; }
           [[ "$BARS" =~ ^[0-9]{3,6}$ ]] || { echo "bars must be a number"; exit 1; }
       - name: Download history
         env:
           TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
-          TF: ${{ inputs.timeframe }}
+          TFS: ${{ inputs.timeframes }}
           BARS: ${{ inputs.bars }}
         run: |
-          python -m goldbot.research history --tf "$TF" --bars "$BARS"
+          for TF in ${TFS//,/ }; do python -m goldbot.research history --tf "$TF" --bars "$BARS"; done
           python -m goldbot.research history --tf M5 --bars 50000
       - name: Strategy comparison (train / validation / final test)
         env:
-          TF: ${{ inputs.timeframe }}
-        run: python -m goldbot.research compare --tf "$TF"
+          TFS: ${{ inputs.timeframes }}
+        run: for TF in ${TFS//,/ }; do python -m goldbot.research compare --tf "$TF"; done
       - name: Pattern research
         env:
-          TF: ${{ inputs.timeframe }}
-        run: python -m goldbot.research patterns --tf "$TF"
+          TFS: ${{ inputs.timeframes }}
+        run: for TF in ${TFS//,/ }; do python -m goldbot.research patterns --tf "$TF"; done
       - name: News reaction research
         run: python -m goldbot.research events --tf M5
       - name: Publish

@@ -24,16 +24,27 @@ from .events import Event, event_risk
 from .indicators import MIN_BARS, add_indicators
 from .performance import performance, stats
 from .risk import NO_TRADE_EVENT, net_r, plan_trade
-from .signals import analyze
+from .signals import analyze, quality_filters
 
+ACTIVE = ["London", "London/NY overlap", "New York"]
 VARIANTS = {
     "default (score>=5, 1:2, HTF filter)": {},
+    # win rate vs payoff: a closer target wins more often but earns less per win
     "reward 1:1.5": {"reward_risk": 1.5},
     "reward 1:1": {"reward_risk": 1.0},
     "score>=4": {"min_score": 4, "watch_score": 3},
     "score>=6": {"min_score": 6},
     "no HTF filter": {"require_htf_agreement": False},
     "wider stop (2 ATR)": {"sl_atr_multiplier": 2.0, "sl_min_atr": 1.5},
+    # quality filters (each alone, then together)
+    "skip Asia session": {"sessions": ACTIVE},
+    "London + overlap only": {"sessions": ["London", "London/NY overlap"]},
+    "trend strength ADX>=20": {"min_adx": 20.0},
+    "no chasing (<=1.5 ATR from EMA20)": {"max_extension_atr": 1.5},
+    "EMA trend vote required": {"require_trend_vote": True},
+    "combined filters": {"sessions": ACTIVE, "min_adx": 20.0, "max_extension_atr": 1.5, "require_trend_vote": True},
+    "combined filters, 1:1.5": {"sessions": ACTIVE, "min_adx": 20.0, "max_extension_atr": 1.5,
+                                "require_trend_vote": True, "reward_risk": 1.5},
 }
 
 
@@ -93,6 +104,8 @@ def simulate(ind: pd.DataFrame, bars: list[BarAnalysis], tf: str, settings, spec
         if i <= open_until[d]:
             continue
         t_close = pd.Timestamp(ind["time"].iloc[i]) + pd.Timedelta(minutes=mins)
+        if quality_filters(a, s, t_close):
+            continue
         block = None
         if events:
             er = event_risk(events, t_close.to_pydatetime(), s.event_block_before_minutes, s.event_block_after_minutes, 0)

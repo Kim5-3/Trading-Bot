@@ -25,7 +25,7 @@ from .indicators import MIN_BARS, add_indicators
 from .notifier import Notifier, format_signal
 from .performance import performance, stats
 from .risk import (NO_TRADE_COUNT, NO_TRADE_DAILY, NO_TRADE_EVENT, NO_TRADE_STREAK, OK, net_r, plan_trade)
-from .signals import analyze, htf_trend
+from .signals import analyze, htf_trend, quality_filters
 
 log = logging.getLogger(__name__)
 
@@ -215,6 +215,11 @@ class Engine:
         close_time = pd.Timestamp(ind["time"].iloc[-1]) + pd.Timedelta(minutes=TIMEFRAME_MINUTES[tf])
         delay = (pd.Timestamp(now) - close_time).total_seconds() / 60
         fresh = delay <= s.max_signal_delay_minutes
+        if a.action in ("BUY", "SELL"):
+            filtered = quality_filters(a, s, close_time)
+            if filtered:  # a qualifying setup that the configured quality filters reject
+                a.blockers += filtered
+                a.action, a.grade = "WAIT", "moderate"
 
         if any("Abnormal volatility" in b for b in a.blockers) and s.notify_volatility \
                 and self.db.alert_once(f"vol:{tf}:{a.candle_time}"):

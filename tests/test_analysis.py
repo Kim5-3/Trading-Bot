@@ -156,3 +156,37 @@ def test_votes_are_capped_and_htf_blocks():
     assert htf_trend(htf_bear) == "bearish"
     if a.direction == "BUY":
         assert a.action == "WAIT" and any("higher timeframe" in b.lower() for b in a.blockers)
+
+
+# ---------------------------------------------------------------- quality filters
+def _setup(**kw):
+    from goldbot.signals import Analysis
+    base = dict(timeframe="M15", candle_time="2026-12-07T13:00:00+00:00", close=2010.0, action="BUY",
+                grade="strong", score=5, direction="BUY", bull_score=5, bear_score=0,
+                bull_reasons=["Trend: price > EMA20 > EMA50 > EMA200", "Momentum: x"],
+                indicators={"adx": 25.0, "atr": 4.0, "ema20": 2006.0})
+    base.update(kw)
+    return Analysis(**base)
+
+
+def test_quality_filters_default_off():
+    from goldbot.config import Settings
+    from goldbot.signals import quality_filters
+    assert quality_filters(_setup(), Settings(), "2026-12-07T02:00:00+00:00") == []  # Asia allowed by default
+
+
+def test_quality_filters_each_rule():
+    from goldbot.config import Settings
+    from goldbot.signals import quality_filters
+    asia, london = "2026-12-07T02:00:00+00:00", "2026-12-07T09:00:00+00:00"
+    s = Settings(sessions=["London", "London/NY overlap", "New York"])
+    assert quality_filters(_setup(), s, london) == []
+    assert "Session" in quality_filters(_setup(), s, asia)[0]
+    s = Settings(min_adx=30)
+    assert "ADX" in quality_filters(_setup(), s, london)[0]
+    s = Settings(max_extension_atr=0.5)          # (2010-2006)/4 = 1.0 ATR from EMA20
+    assert "stretched" in quality_filters(_setup(), s, london)[0]
+    assert quality_filters(_setup(), Settings(max_extension_atr=1.5), london) == []
+    s = Settings(require_trend_vote=True)
+    assert quality_filters(_setup(), s, london) == []
+    assert quality_filters(_setup(bull_reasons=["Momentum: x"]), s, london) == ["EMA trend vote missing"]
