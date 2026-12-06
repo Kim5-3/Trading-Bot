@@ -23,7 +23,7 @@ from .exits import MODELS, simulate_exit
 from .events import Event, event_risk
 from .indicators import MIN_BARS, add_indicators
 from .performance import performance, stats
-from .risk import NO_TRADE_EVENT, plan_trade
+from .risk import NO_TRADE_EVENT, plan_trade, time_block
 from .signals import analyze, quality_filters
 
 ACTIVE = ["London", "London/NY overlap", "New York"]
@@ -137,6 +137,8 @@ def simulate(ind: pd.DataFrame, bars: list[BarAnalysis], tf: str, settings, spec
         t_close = pd.Timestamp(ind["time"].iloc[i]) + pd.Timedelta(minutes=mins)
         if quality_filters(a, s, t_close):
             continue
+        if time_block(t_close.to_pydatetime(), s):
+            continue  # weekend-gap / rollover window: the live bot would say NO TRADE
         if events:
             er = event_risk(events, t_close.to_pydatetime(), s.event_block_before_minutes, s.event_block_after_minutes, 0)
             if er.blocking:

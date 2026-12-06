@@ -70,6 +70,8 @@ class Settings:
     max_signals_per_day: int = 6
     max_consecutive_losses: int = 4     # pause new tradable signals for the rest of the UTC day
     signal_expiry_candles: int = 48     # in setup-timeframe candles
+    weekend_block_minutes: int = 120    # no new trades this long before the Friday close (gap risk); 0 = off
+    rollover_block_minutes: int = 30    # no new trades this long before/after the daily 17:00 NY break; 0 = off
 
     # ---- news / events
     event_block_before_minutes: int = 30
@@ -87,6 +89,8 @@ class Settings:
     notify_data_problems: bool = True
     notify_daily_summary: bool = True
     daily_summary_hour_utc: int = 21
+    notify_weekly_report: bool = True   # Sunday report: last week, forward test, next week's news
+    weekly_report_hour_utc: int = 20    # sent at the first run on Sunday at/after this hour (UTC)
 
     # ---- local preview server
     host: str = "127.0.0.1"
@@ -108,9 +112,9 @@ RANGES = {
     "sl_atr_multiplier": (0.3, 10.0), "sl_min_atr": (0.1, 10), "sl_max_atr": (0.5, 20),
     "max_spread_fraction_of_sl": (0.01, 1.0), "max_margin_fraction": (0.01, 1.0),
     "daily_max_loss_percent": (0.1, 50.0), "max_signals_per_day": (1, 100), "max_consecutive_losses": (1, 50),
-    "signal_expiry_candles": (1, 1000), "event_block_before_minutes": (0, 720),
+    "signal_expiry_candles": (1, 1000), "weekend_block_minutes": (0, 1440), "rollover_block_minutes": (0, 240), "event_block_before_minutes": (0, 720),
     "event_block_after_minutes": (0, 720), "event_warn_minutes": (0, 1440),
-    "daily_summary_hour_utc": (0, 23), "port": (1, 65535), "poll_seconds": (5, 3600),
+    "daily_summary_hour_utc": (0, 23), "weekly_report_hour_utc": (0, 23), "port": (1, 65535), "poll_seconds": (5, 3600),
 }
 
 

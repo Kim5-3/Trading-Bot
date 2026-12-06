@@ -38,10 +38,21 @@ function openTabFromHash() {
 window.addEventListener("hashchange", openTabFromHash);
 
 // ---------------------------------------------------------------- header
+// Gold hours in New York time (same rule as the bot): closed Fri 17:00 -> Sun 18:00, daily break 17:00-18:00.
+function marketShouldBeOpen(date = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short",
+    hour: "numeric", hourCycle: "h23" }).formatToParts(date).map((x) => [x.type, x.value]));
+  const h = Number(p.hour), d = p.weekday;
+  if (d === "Sat" || (d === "Fri" && h >= 17) || (d === "Sun" && h < 18)) return false;
+  return h !== 17;
+}
+
 function renderHeader() {
   const s = status, m = s.market || {};
   const age = (Date.now() - new Date(s.updated_at)) / 60000;
-  const late = age > 40 && m.state !== "closed";
+  // late = no fresh run although the market is (or should be) open - also catches "closed" data left over
+  // from before the market reopened
+  const late = age > 40 && (m.state !== "closed" || marketShouldBeOpen());
   const state = late ? "late" : m.state;
   $("conn").className = "conn " + ({ open: "ok", closed: "idle", break: "idle", stale: "warn", late: "warn", error: "bad" }[state] || "");
   $("conn-text").textContent = late ? `Bot last ran ${ago(s.updated_at)}` : `${m.message || ""} · updated ${ago(s.updated_at)}`;
@@ -59,6 +70,8 @@ function banners() {
   else if (e.warning) out.push(`<div class="banner warn">📅 <b>${esc(e.warning.name)}</b> soon: ${esc(when(e.warning.time))}</div>`);
   (s.errors || []).forEach((x) => out.push(`<div class="banner bad">${esc(x)}</div>`));
   if (s.market && s.market.state === "stale") out.push(`<div class="banner warn">${esc(s.market.message)} – no new signals until data is live.</div>`);
+  const age = (Date.now() - new Date(s.updated_at)) / 60000;
+  if (age > 40 && marketShouldBeOpen()) out.push(`<div class="banner warn">The bot has not run for ${Math.round(age)} min although the market is open. Data shown may be old – check the cron-job.org timer or press Run workflow on GitHub.</div>`);
   $("banners").innerHTML = out.join("");
 }
 

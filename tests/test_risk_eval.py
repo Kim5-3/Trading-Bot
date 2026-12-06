@@ -172,3 +172,26 @@ def test_config_validation():
         validate(Settings(sessions=["Tokyo"]))
     with pytest.raises(ValueError):
         validate(Settings(sessions=[]))
+
+
+# ---------------------------------------------------------------- weekend / rollover timing
+def test_time_block_weekend_and_rollover():
+    from datetime import datetime, timezone
+    from goldbot.risk import NO_TRADE_ROLLOVER, NO_TRADE_WEEKEND, time_block
+    s = Settings()                     # 120 min before Friday close, 30 min around the daily break
+    u = lambda *a: datetime(*a, tzinfo=timezone.utc)
+    # winter (EST = UTC-5): Friday close 22:00 UTC
+    assert time_block(u(2026, 12, 11, 19, 59), s) is None              # Fri 14:59 NY
+    assert time_block(u(2026, 12, 11, 20, 0), s) == NO_TRADE_WEEKEND   # Fri 15:00 NY
+    assert time_block(u(2026, 12, 11, 21, 59), s) == NO_TRADE_WEEKEND
+    # daily break 17:00-18:00 NY: blocked 16:30-17:00 and 18:00-18:30
+    assert time_block(u(2026, 12, 9, 21, 29), s) is None               # Wed 16:29 NY
+    assert time_block(u(2026, 12, 9, 21, 30), s) == NO_TRADE_ROLLOVER  # Wed 16:30 NY
+    assert time_block(u(2026, 12, 9, 23, 15), s) == NO_TRADE_ROLLOVER  # Wed 18:15 NY
+    assert time_block(u(2026, 12, 9, 23, 30), s) is None               # Wed 18:30 NY
+    assert time_block(u(2026, 12, 6, 23, 10), s) == NO_TRADE_ROLLOVER  # Sunday reopen
+    # summer (EDT = UTC-4): same New York times, one hour earlier in UTC
+    assert time_block(u(2026, 7, 22, 20, 45), s) == NO_TRADE_ROLLOVER  # Wed 16:45 NY
+    # switched off
+    off = Settings(weekend_block_minutes=0, rollover_block_minutes=0)
+    assert time_block(u(2026, 12, 11, 21, 0), off) is None

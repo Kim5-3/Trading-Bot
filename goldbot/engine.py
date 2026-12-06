@@ -24,7 +24,8 @@ from .evaluator import evaluate
 from .indicators import MIN_BARS, add_indicators
 from .notifier import Notifier, format_signal
 from .performance import performance, stats
-from .risk import (NO_TRADE_COUNT, NO_TRADE_DAILY, NO_TRADE_EVENT, NO_TRADE_STREAK, OK, net_r, plan_trade)
+from .risk import (NO_TRADE_COUNT, NO_TRADE_DAILY, NO_TRADE_EVENT, NO_TRADE_STREAK, OK, net_r, plan_trade,
+                   time_block)
 from .setups import SETUPS, add_context
 from .signals import analyze, htf_trend, quality_filters
 
@@ -104,6 +105,7 @@ class Engine:
                                f"stop loss, news warnings, data problems and a daily summary. Signals only - "
                                f"you place trades yourself.")
         events, ev_status = self._events(now, status)
+        self._last_events = events
         risk_ev = ev.event_risk(events, now, s.event_block_before_minutes, s.event_block_after_minutes,
                                 s.event_warn_minutes)
         status["events"] = {
@@ -202,6 +204,9 @@ class Engine:
         s = self.s
         if risk_ev.blocking:
             return NO_TRADE_EVENT
+        timing = time_block(now, s)
+        if timing:
+            return timing
         day = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
         today = self.db.query("created_at >= ?", (day,))
         if len([r for r in today if r["risk_status"] == OK]) >= s.max_signals_per_day:
@@ -418,6 +423,7 @@ class Engine:
             "event_block_before_minutes", "event_block_after_minutes", "eval_timeframe")}
         status["telegram"] = self.notifier.enabled
         self._daily_summary(now, rows)
+        self._weekly_report(now, rows)
         self._backup(now)
         d = self.data_dir
         write_json(d / "status.json", _clean(status))
@@ -451,6 +457,43 @@ class Engine:
         self.notifier.send(f"📊 Daily summary {today}\nNew signals: {len(created)} "
                            f"({sum(1 for r in created if r['risk_status'] == OK)} within risk)\n"
                            f"Closed: {st['closed']} · wins {st['wins']} · losses {st['losses']} · {st['total_r']:+.2f}R")
+
+    def _weekly_report(self, now, rows):
+        """Sunday report (once per week): the last 7 days, all-time record, forward test, next week's news."""
+        s = self.s
+        if not s.notify_weekly_report or now.weekday() != 6 or now.hour < s.weekly_report_hour_utc:
+            return
+        week = f"{now.isocalendar().year}-W{now.isocalendar().week:02d}"
+        if self.db.get("weekly_report") == week:
+            return
+        self.db.put("weekly_report", week)
+        since = (now - timedelta(days=7)).isoformat()
+        created = [r for r in rows if r["created_at"] >= since]
+        closed_week = [r for r in rows if (r.get("outcome_time") or "") >= since and r["outcome"] != "OPEN"]
+        wk, allt = stats(closed_week), stats(rows)
+        lines = [f"📅 Weekly report – week ending {now:%d %b %Y}",
+                 f"Signals this week: {len(created)} ({sum(1 for r in created if r['risk_status'] == OK)} within risk, "
+                 f"{sum(1 for r in created if r['risk_status'] != OK)} NO TRADE)",
+                 f"Closed this week: {wk['closed']} · wins {wk['wins']} · losses {wk['losses']} · {wk['total_r']:+.2f}R"]
+        if allt["closed"]:
+            lines.append(f"All-time: {allt['closed']} closed · win rate {allt['win_rate']}% · "
+                         f"{allt['expectancy_r']:+.2f}R per trade" + ("" if allt["reliable"] else " (too few to judge)"))
+        tracked = self.db.tracked()
+        for name in s.track_setups:
+            mine = [r for r in tracked if r["setup"] == name]
+            ts = stats(mine)
+            new = sum(1 for r in mine if r["created_at"] >= since)
+            lines.append(f"Forward test – {name}: {ts['closed']} closed"
+                         + (f", {ts['expectancy_r']:+.2f}R per trade" if ts["closed"] else "")
+                         + f" ({new} new this week; judge after 100)")
+        nxt = [e for e in getattr(self, "_last_events", [])
+               if now <= e.dt <= now + timedelta(days=7) and e.impact == "high"]
+        if nxt:
+            lines.append("News next week (signals paused around each):")
+            lines += [f"• {e.dt:%a %d %b %H:%M} UTC – {e.name}" for e in nxt]
+        else:
+            lines.append("No high-impact news on the calendar for next week.")
+        self.notifier.send("\n".join(lines))
 
     def _backup(self, now):
         if not self.backups or self.db.path == ":memory:" or self.db.get("backup_date") == now.date().isoformat():

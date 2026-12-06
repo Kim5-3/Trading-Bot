@@ -46,6 +46,8 @@ daily_max_loss_percent: 2.0
 max_signals_per_day: 6
 max_consecutive_losses: 4
 signal_expiry_candles: 48
+weekend_block_minutes: 120     # no new trades in the last 2 h before the Friday close (weekend gap risk); 0 = off
+rollover_block_minutes: 30     # no new trades 30 min before / after the daily 17:00-18:00 New York break; 0 = off
 
 # News
 event_block_before_minutes: 30
@@ -63,3 +65,5 @@ notify_volatility: true
 notify_data_problems: true
 notify_daily_summary: true
 daily_summary_hour_utc: 21
+notify_weekly_report: true     # Sunday report: last week, forward test, next week's news
+weekly_report_hour_utc: 20

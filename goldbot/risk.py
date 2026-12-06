@@ -16,6 +16,8 @@ NO_TRADE_DAILY = "NO_TRADE_DAILY_LOSS"
 NO_TRADE_COUNT = "NO_TRADE_DAILY_SIGNAL_LIMIT"
 NO_TRADE_STREAK = "NO_TRADE_LOSS_STREAK"
 NO_TRADE_EVENT = "NO_TRADE_EVENT_RISK"
+NO_TRADE_WEEKEND = "NO_TRADE_WEEKEND_GAP"
+NO_TRADE_ROLLOVER = "NO_TRADE_ROLLOVER"
 INVALID = "INVALID"
 
 STATUS_TEXT = {
@@ -27,6 +29,8 @@ STATUS_TEXT = {
     NO_TRADE_COUNT: "NO TRADE – DAILY SIGNAL LIMIT REACHED",
     NO_TRADE_STREAK: "NO TRADE – LOSING STREAK PAUSE",
     NO_TRADE_EVENT: "NO TRADE – HIGH-IMPACT NEWS WINDOW",
+    NO_TRADE_WEEKEND: "NO TRADE – TOO CLOSE TO THE WEEKEND CLOSE (GAP RISK)",
+    NO_TRADE_ROLLOVER: "NO TRADE – DAILY ROLLOVER (WIDE SPREADS)",
     INVALID: "NO TRADE – INVALID CALCULATION",
 }
 
@@ -136,3 +140,24 @@ def net_r(direction: str, entry: float, exit_price: float, exit_kind: str, sl_di
     money = (move - slippage - exit_slip) * per_price - commission_per_lot
     risk = (sl_distance + 2 * slippage) * per_price + commission_per_lot
     return round(money / risk, 3)
+
+
+def time_block(now, s) -> str | None:
+    """Market-timing protection (New York time, daylight saving handled):
+    - no new trades in the last `weekend_block_minutes` before the Friday 17:00 close: a position held
+      over the weekend can reopen far beyond its stop (gap risk)
+    - no new trades from `rollover_block_minutes` before the daily 17:00 break until that long after the
+      18:00 reopen: spreads widen sharply around the rollover."""
+    from zoneinfo import ZoneInfo
+    et = now.astimezone(ZoneInfo("America/New_York"))
+    minute = et.hour * 60 + et.minute
+    close, reopen = 17 * 60, 18 * 60
+    if s.weekend_block_minutes and et.weekday() == 4 and close - s.weekend_block_minutes <= minute < close:
+        return NO_TRADE_WEEKEND
+    if s.rollover_block_minutes:
+        before = close - s.rollover_block_minutes <= minute < close and et.weekday() in (0, 1, 2, 3)
+        after = reopen <= minute < reopen + s.rollover_block_minutes and et.weekday() in (6, 0, 1, 2, 3)
+        if before or after:
+            return NO_TRADE_ROLLOVER
+    return None
+

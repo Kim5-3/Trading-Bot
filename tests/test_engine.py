@@ -175,3 +175,22 @@ def test_telegram_connected_message_sent_once(tmp_path):
     eng.run_once(sat)
     eng.run_once(sat + timedelta(minutes=15))
     assert sum("connected" in m for m in n.sent) == 1
+
+
+def test_weekly_report_sunday_once_with_next_week_news(tmp_path):
+    s, src, db, n, eng = make(tmp_path)
+    (tmp_path / "events.yaml").write_text('- time: "2026-12-10 13:30"\n  name: "CPI inflation report (BLS)"\n'
+                                          '  impact: high\n', encoding="utf-8")
+    sat = datetime(2026, 12, 5, 21, tzinfo=timezone.utc)
+    eng.run_once(sat)
+    assert not any("Weekly report" in m for m in n.sent)          # not on Saturday
+    sun_early = datetime(2026, 12, 6, 19, 30, tzinfo=timezone.utc)
+    eng.run_once(sun_early)
+    assert not any("Weekly report" in m for m in n.sent)          # not before 20:00 UTC
+    sun = datetime(2026, 12, 6, 20, 15, tzinfo=timezone.utc)
+    eng.run_once(sun)
+    eng.run_once(sun + timedelta(minutes=15))
+    reports = [m for m in n.sent if "Weekly report" in m]
+    assert len(reports) == 1                                      # once per week
+    assert "CPI inflation report" in reports[0] and "Thu 10 Dec 13:30 UTC" in reports[0]
+    assert "Forward test" in reports[0]

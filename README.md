@@ -47,7 +47,19 @@ root → Save. After a minute your app is at `https://<you>.github.io/gold-bot/`
 
 **7. Install on iPhone.** Open that address in **Safari** → Share button → **Add to Home Screen**.
 
-From then on it runs by itself every ~15 minutes (GitHub sometimes delays scheduled runs by a few minutes).
+**8. Reliable 15-minute timer.** GitHub's own scheduler is "best effort": on this repository it ran only every
+6–9 hours. A free <https://cron-job.org> job presses *Run workflow* every 15 minutes instead:
+- Create a fine-grained token at *GitHub → Settings → Developer settings → Fine-grained tokens*: only this
+  repository, **Actions: Read and write**, nothing else.
+- In cron-job.org, create a job:
+  - URL: `https://api.github.com/repos/<you>/<repo>/actions/workflows/bot.yml/dispatches`
+  - Schedule: every 15 minutes. Method: `POST`. Body: `{"ref":"main"}`.
+  - Headers: `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`,
+    `Content-Type: application/json`, `User-Agent: gold-bot-timer`.
+- A test run must return **204**. Turn on cron-job.org's failure e-mails.
+- **The token expires.** Regenerate it before its date and paste the new one into the header.
+
+GitHub's own schedule stays on as a backup. The app warns if the bot has not run for 40 minutes while the market is open.
 
 ## Daily use
 
@@ -56,7 +68,8 @@ From then on it runs by itself every ~15 minutes (GitHub sometimes delays schedu
 - **NO TRADE** means a valid setup exists but something forbids it: risk limit, margin, news window,
   spread, or daily limits. The reason is shown.
 - **Telegram** pings you for new signals, take profit or stop loss reached, invalidations, news
-  warnings, data problems and a daily summary. Each alert is sent once.
+  warnings, data problems, a daily summary and a **Sunday weekly report** (last week, forward test,
+  next week's news). Each alert is sent once. A one-time "Gold bot connected" message confirms the setup.
 - Change settings by editing `config.yaml` on GitHub (the GitHub iPhone app works). The next run uses them.
 
 ## How a signal is decided
@@ -86,6 +99,10 @@ improves the **final test** on unseen data. Any filter can make the *win rate* l
 - **Target:** 2× the stop distance.
 - **Lot size:** (balance × 0.5%) ÷ loss per lot, where the loss includes spread, slippage and commission, rounded *down*.
 - **Rejected when:** the smallest lot breaks the risk limit, margin is too high, the spread is too wide, or the daily loss / signal-count / losing-streak limit is reached.
+- **Timing (New York time):**
+  - No new trades in the last 2 hours before the Friday close, because of weekend gap risk.
+  - No new trades in the 30 minutes before and after the daily 17:00–18:00 break, because spreads widen.
+  - Settings: `weekend_block_minutes`, `rollover_block_minutes`.
 - **Never:** martingale, enlarging positions to recover losses, or widening stops.
 
 > **About the $26 account.** On a standard gold contract the smallest trade (0.01 lot) costs about $1 for every $1
@@ -107,7 +124,10 @@ pattern. Fewer than 100 closed signals is too few to judge.
 
 ## Research (backtest, patterns, news) – from the iPhone
 
-*Actions → Research (backtest, patterns, news) → Run workflow* (default: M15 and H1, 50,000 candles each, about 40 API requests).
+*Actions → Research (backtest, patterns, news) → Run workflow* (default: M15 and H1, 100,000 candles each, plus M5
+for realistic fills, about 100 API requests). It also runs **automatically on the 1st of every month**. The long
+analysis runs without blocking the 15-minute bot. Only the final publish step takes the bot's lock, and it adds the
+results on top of the latest app data, so no live signal is ever overwritten.
 It runs on GitHub and adds four sections to the app's **Results** tab:
 
 1. **Backtest:** 17 strategy variants (targets, scores, stops, each quality filter alone and combined, and exit
@@ -152,7 +172,9 @@ the Results tab compares the live numbers with the backtest. After 100 or more c
 ## News calendar
 
 FOMC dates are read automatically from federalreserve.gov. The BLS site (CPI, jobs report) blocks automated
-downloads; the Calendar tab says so. Add those dates to `events.yaml` from <https://www.bls.gov/schedule/>.
+downloads, so those dates are copied by hand into `events.yaml` from <https://www.bls.gov/schedule/>.
+The file currently holds CPI and jobs-report dates up to **December 2027**; add the next year's schedule before then.
+PPI, PCE (bea.gov) or other events can be added the same way.
 Forecast/consensus numbers are not published by official sources, so "surprise" is not computed.
 
 ## Run on a computer (optional)
@@ -161,7 +183,7 @@ Forecast/consensus numbers are not published by official sources, so "surprise" 
 python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt
 python -m goldbot --demo          # synthetic prices, app at http://127.0.0.1:8000
 python -m goldbot                 # real data (needs TWELVEDATA_API_KEY in .env)
-python -m pytest                  # 55 tests
+python -m pytest                  # 58 tests
 ```
 `data_source: mt5` also works on Windows with MetaTrader 5 (read-only; it never sends orders).
 
@@ -190,6 +212,6 @@ python -m pytest                  # 55 tests
 - No system is 100% accurate; losses can exceed planned risk because of gaps and slippage.
 - No strategy edge has been demonstrated yet. Run the Research workflow on real data and read its verdict.
 - Twelve Data prices can differ slightly from your broker's. Always check the price in MT5 before trading.
-- GitHub may delay or, rarely, skip scheduled runs. If the repository has no activity for 60 days, GitHub pauses
-  the schedule: open *Actions* and re-enable it.
+- GitHub's own schedule is unreliable (hours late), so the cron-job.org timer (setup step 8) does the 15-minute runs.
+  If the app shows "The bot has not run…", check cron-job.org's history and the token's expiry date.
 - The app page and signals are public (public repository). No passwords or keys are ever published.

@@ -7,26 +7,25 @@ on:
         description: "Setup timeframes, comma separated (M5, M15, M30, H1, H4)"
         default: "M15,H1"
       bars:
-        description: "Candles of history to download (5000 per API request)"
-        default: "50000"
+        description: "Candles of history to download per timeframe (5000 per API request)"
+        default: "100000"
+  schedule:
+    - cron: "17 3 1 * *"      # automatically on the 1st of every month (03:17 UTC) to refresh the evidence
 
 permissions:
   contents: write
 
-concurrency:
-  group: gold-bot             # shares the lock with the bot so they never overwrite each other
-  cancel-in-progress: false
+env:
+  # scheduled runs have no inputs: fall back to the defaults
+  TFS: ${{ inputs.timeframes || 'M15,H1' }}
+  BARS: ${{ inputs.bars || '100000' }}
 
 jobs:
-  research:
+  compute:                    # long part: no lock, so the 15-minute bot keeps running meanwhile
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
-      - name: Restore app data
-        run: |
-          mkdir -p site
-          if git fetch --depth=1 origin gh-pages 2>/dev/null; then git archive FETCH_HEAD | tar -x -C site; fi
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -34,34 +33,51 @@ jobs:
           cache-dependency-path: requirements-cloud.txt
       - run: pip install -r requirements-cloud.txt
       - name: Check inputs
-        env:
-          TFS: ${{ inputs.timeframes }}
-          BARS: ${{ inputs.bars }}
         run: |
           [[ "$TFS" =~ ^(M5|M15|M30|H1|H4)(,(M5|M15|M30|H1|H4))*$ ]] || { echo "timeframes must be like M15,H1"; exit 1; }
           [[ "$BARS" =~ ^[0-9]{3,6}$ ]] || { echo "bars must be a number"; exit 1; }
       - name: Download history
         env:
           TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
-          TFS: ${{ inputs.timeframes }}
-          BARS: ${{ inputs.bars }}
         run: |
           for TF in ${TFS//,/ }; do python -m goldbot.research history --tf "$TF" --bars "$BARS"; done
-          python -m goldbot.research history --tf M5 --bars 150000
+          python -m goldbot.research history --tf M5 --bars 250000
       - name: Strategy comparison (train / validation / final test)
-        env:
-          TFS: ${{ inputs.timeframes }}
         run: for TF in ${TFS//,/ }; do python -m goldbot.research compare --tf "$TF"; done
       - name: Independent strategies (each setup alone)
-        env:
-          TFS: ${{ inputs.timeframes }}
         run: for TF in ${TFS//,/ }; do python -m goldbot.research strategies --tf "$TF"; done
       - name: Pattern research
-        env:
-          TFS: ${{ inputs.timeframes }}
         run: for TF in ${TFS//,/ }; do python -m goldbot.research patterns --tf "$TF"; done
       - name: News reaction research
         run: python -m goldbot.research events --tf M5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-results
+          path: |
+            site/data/backtest_*.json
+            site/data/strategies_*.json
+            site/data/patterns_*.json
+            site/data/events_research.json
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:                    # short part: takes the bot's lock and adds the results to the LATEST app data
+    needs: compute
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: gold-bot
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Latest app data
+        run: |
+          mkdir -p site
+          if git fetch --depth=1 origin gh-pages 2>/dev/null; then git archive FETCH_HEAD | tar -x -C site; fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: research-results
+          path: site/data
       - name: Publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
