@@ -7,4 +7,91 @@
 # - time: "2026-12-04 13:30"
 #   name: "Nonfarm Payrolls / jobs report"
 #   impact: high
-[]
+#
+# Official BLS schedules (https://www.bls.gov/schedule/news_release/cpi.htm and empsit.htm),
+# copied 7 Dec 2026. 08:30 New York time converted to UTC with daylight saving.
+
+- time: "2026-11-06 13:30"
+  name: "Nonfarm Payrolls / jobs report (BLS)"
+  impact: high
+- time: "2026-11-10 13:30"
+  name: "CPI inflation report (BLS)"
+  impact: high
+- time: "2026-12-04 13:30"
+  name: "Nonfarm Payrolls / jobs report (BLS)"
+  impact: high
+- time: "2026-12-10 13:30"
+  name: "CPI inflation report (BLS)"
+  impact: high
+- time: "2027-01-08 13:30"
+  name: "Nonfarm Payrolls / jobs report (BLS)"
+  impact: high
+- time: "2027-01-13 13:30"
+  name: "CPI inflation report (BLS)"
+  impact: high
+- time: "2027-02-05 13:30"
+  name: "Nonfarm Payrolls / jobs report (BLS)"
+  impact: high
+- time: "2027-02-11 13:30"
+  name: "CPI inflation report (BLS)"
+  impact: high
+- time: "2027-03-05 13:30"
+  name: "Nonfarm Payrolls / jobs report (BLS)"
+  impact: high
+- time: "2027-03-10 13:30"
+  name: "CPI inflation report (BLS)"
+  impact: high
+- time: "2027-04-02 12:30"
+  name: "Nonfarm Payrolls / jobs report (BLS)"
+  impact: high
+- time: "2027-04-13 12:30"
+  name: "CPI inflation report (BLS)"
+  impact: high
+- time: "2027-05-07 12:30"
+  name: "Nonfarm Payrolls / jobs report (BLS)"
+  impact: high
+- time: "2027-05-12 12:30"
+  name: "CPI inflation report (BLS)"
+  impact: high
+- time: "2027-06-04 12:30"
+  name: "Nonfarm Payrolls / jobs report (BLS)"
+  impact: high
+- time: "2027-06-10 12:30"
+  name: "CPI inflation report (BLS)"
+  impact: high
+- time: "2027-07-02 12:30"
+  name: "Nonfarm Payrolls / jobs report (BLS)"
+  impact: high
+- time: "2027-07-14 12:30"
+  name: "CPI inflation report (BLS)"
+  impact: high
+- time: "2027-08-06 12:30"
+  name: "Nonfarm Payrolls / jobs report (BLS)"
+  impact: high
+- time: "2027-08-11 12:30"
+  name: "CPI inflation report (BLS)"
+  impact: high
+- time: "2027-09-03 12:30"
+  name: "Nonfarm Payrolls / jobs report (BLS)"
+  impact: high
+- time: "2027-09-14 12:30"
+  name: "CPI inflation report (BLS)"
+  impact: high
+- time: "2027-10-08 12:30"
+  name: "Nonfarm Payrolls / jobs report (BLS)"
+  impact: high
+- time: "2027-10-14 12:30"
+  name: "CPI inflation report (BLS)"
+  impact: high
+- time: "2027-11-05 12:30"
+  name: "Nonfarm Payrolls / jobs report (BLS)"
+  impact: high
+- time: "2027-11-10 13:30"
+  name: "CPI inflation report (BLS)"
+  impact: high
+- time: "2027-12-03 13:30"
+  name: "Nonfarm Payrolls / jobs report (BLS)"
+  impact: high
+- time: "2027-12-10 13:30"
+  name: "CPI inflation report (BLS)"
+  impact: high
