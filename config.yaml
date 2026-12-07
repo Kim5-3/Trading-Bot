@@ -62,7 +62,7 @@ event_warn_minutes: 60
 # Alerts (Telegram)
 notify_buy: true
 notify_sell: true
-notify_no_trade: false         # true = also alert setups blocked by the risk limit
+notify_no_trade: true          # also alert setups blocked by the risk limit (balance not set yet - follow on demo)
 notify_outcomes: true
 notify_invalidated: true
 notify_too_late: true         # one alert if an active signal runs past its entry limit

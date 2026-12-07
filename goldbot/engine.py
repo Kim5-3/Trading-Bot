@@ -24,7 +24,7 @@ from .evaluator import evaluate
 from .indicators import MIN_BARS, add_indicators
 from .notifier import Notifier, format_signal
 from .performance import performance, stats
-from .risk import (NO_TRADE_COUNT, NO_TRADE_DAILY, NO_TRADE_EVENT, NO_TRADE_STREAK, OK, entry_check, net_r,
+from .risk import (NO_TRADE_COUNT, NO_TRADE_DAILY, NO_TRADE_EVENT, NO_TRADE_RISK, NO_TRADE_STREAK, OK, entry_check, net_r,
                    plan_trade, time_block)
 from .setups import SETUPS, add_context
 from .signals import analyze, htf_trend, quality_filters
@@ -266,7 +266,9 @@ class Engine:
             box = status["timeframes"].get(tf)
             if box is None:
                 continue
-            live = [o for o in self.db.open_signals(tf) if o["risk_status"] == OK and not o["invalidated_at"]]
+            # tradable signals, plus setups blocked only by the account size when those alerts are on
+            allowed = {OK, NO_TRADE_RISK} if s.notify_no_trade else {OK}
+            live = [o for o in self.db.open_signals(tf) if o["risk_status"] in allowed and not o["invalidated_at"]]
             if not live:
                 continue
             sig = live[-1]
