@@ -32,6 +32,40 @@ from .signals import analyze, htf_trend, quality_filters
 log = logging.getLogger(__name__)
 
 
+
+# Backtest reference for the forward test (final unseen test, Aug 2025 - Dec 2026). Used only to compare.
+TRACK_REFERENCE = {"Volatility squeeze breakout": 0.19}
+TRACK_TARGET = 100   # closed trades before judging
+
+
+def forward_verdict(st: dict, reference: float | None) -> str:
+    """Plain-language progress line for a forward-tested setup. Never claims an edge without evidence."""
+    n = st.get("closed") or 0
+    if n >= TRACK_TARGET:
+        head = f"{TRACK_TARGET} reached - time to decide (keep, switch alerts on, or drop)"
+    elif n < 30:
+        return f"too early to judge ({n}/{TRACK_TARGET} closed)"
+    else:
+        head = f"{n}/{TRACK_TARGET} closed"
+    exp, ci = st.get("expectancy_r"), st.get("expectancy_ci95")
+    if exp is None:
+        return head
+    if ci and ci[1] < 0:
+        return f"{head}; losing - the whole 95% range is below zero, likely no edge"
+    if ci and ci[0] > 0:
+        return f"{head}; positive and the 95% range is above zero"
+    if exp < 0:
+        return f"{head}; below the backtest - negative so far"
+    if reference is not None and exp < reference / 2:
+        return f"{head}; positive but well below the backtest (+{reference:.2f}R)"
+    return f"{head}; on track with the backtest" + (f" (+{reference:.2f}R)" if reference is not None else "")
+
+
+def progress_bar(n: int, total: int = TRACK_TARGET, width: int = 10) -> str:
+    filled = min(width, int(width * n / total)) if total else 0
+    return "▓" * filled + "░" * (width - filled) + f" {min(n, total)}/{total}"
+
+
 class MemoryLog(logging.Handler):
     """Keeps recent log lines for the app's System log screen."""
 
@@ -174,7 +208,7 @@ class Engine:
         block = self._account_block(now, risk_ev)
         status["account"] = {"balance": balance, "currency": "USD", "risk_percent": s.risk_percent,
                              "risk_amount": round(balance * s.risk_percent / 100, 2), "block": block,
-                             "min_lot": spec.volume_min, "contract_size": spec.contract_size,
+                             "min_lot": spec.volume_min, "lot_step": spec.volume_step, "contract_size": spec.contract_size,
                              "leverage": s.leverage}
 
         for tf in s.timeframes:
@@ -435,7 +469,9 @@ class Engine:
                      "signals. Judge only after 100+ closed trades."),
             "setups": {name: {"timeframes": s.track_timeframes, "htf_filter": s.track_require_htf,
                               "rule": (SETUPS[name].__doc__ or "").strip(),
-                              "stats": stats([r for r in tracked if r["setup"] == name])}
+                              "stats": (st := stats([r for r in tracked if r["setup"] == name])),
+                              "target": TRACK_TARGET, "reference_r": TRACK_REFERENCE.get(name),
+                              "verdict": forward_verdict(st, TRACK_REFERENCE.get(name))}
                        for name in s.track_setups},
             "backtest_reference": {"Volatility squeeze breakout": (
                 "H1 with HTF filter, final test Aug 2025 - Dec 2026 (unseen): +0.19R per trade, win rate 44%, 95% range -0.09 to +0.48, "
@@ -483,9 +519,10 @@ class Engine:
             mine = [r for r in tracked if r["setup"] == name]
             ts = stats(mine)
             new = sum(1 for r in mine if r["created_at"] >= since)
-            lines.append(f"Forward test – {name}: {ts['closed']} closed"
-                         + (f", {ts['expectancy_r']:+.2f}R per trade" if ts["closed"] else "")
-                         + f" ({new} new this week; judge after 100)")
+            lines.append(f"Forward test – {name}: {progress_bar(ts['closed'])}"
+                         + (f" · {ts['expectancy_r']:+.2f}R per trade" if ts["closed"] else "")
+                         + f" · {new} new this week")
+            lines.append(f"  Verdict: {forward_verdict(ts, TRACK_REFERENCE.get(name))}")
         nxt = [e for e in getattr(self, "_last_events", [])
                if now <= e.dt <= now + timedelta(days=7) and e.impact == "high"]
         if nxt:

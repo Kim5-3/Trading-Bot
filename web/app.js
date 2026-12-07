@@ -134,7 +134,9 @@ function renderSignal() {
       ${p.status === "NO_TRADE_RISK_LIMIT" ? `<p class="hint">Your broker's smallest lot (0.01) would lose ${money(p.min_lot_risk)} at this stop – more than your ${money(p.risk_amount)} limit. Recorded for statistics only.</p>` : ""}
       ${p.status === "NO_TRADE_MARGIN" ? `<p class="hint">Margin for this size would be more than allowed for your balance.</p>` : ""}
       ${a.invalidation && a.invalidation.length ? `<p class="hint"><b>Invalid if:</b> ${a.invalidation.map(esc).join(" · ")}</p>` : ""}
-      <p class="hint">Costs included: spread ~${num(p.spread)}, slippage ${num(p.slippage)}, commission ${money(p.commission_per_lot)}/lot. Real losses can exceed this in fast markets.</p>`;
+      <p class="hint">Costs included: spread ~${num(p.spread)}, slippage ${num(p.slippage)}, commission ${money(p.commission_per_lot)}/lot. Real losses can exceed this in fast markets.</p>
+      ${p.loss_per_lot > 0 ? calcHtml() : ""}`;
+    if (p.loss_per_lot > 0) bindCalc(p);
   } else $("plan-card").classList.add("hidden");
 
   const st = a.structure || {};
@@ -168,13 +170,57 @@ function renderSignal() {
     </div>`;
 }
 
+// ---------------------------------------------------------------- lot size calculator
+// Your own balance and risk, saved only on this phone. Uses the plan's stop distance and costs.
+const CKEY = "gold_calc_v1";
+const calcLoad = () => { try { return JSON.parse(localStorage.getItem(CKEY)) || {}; } catch (e) { return {}; } };
+
+function calcHtml() {
+  const c = calcLoad();
+  return `<div class="calc"><h3 class="mt">Lot size for your account</h3>
+    <div class="calc-in">
+      <label>Balance ($)<input id="c-bal" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(c.bal ?? "")}"></label>
+      <label>Risk per trade (%)<input id="c-pct" type="number" step="0.1" min="0" max="10" inputmode="decimal" value="${esc(c.pct ?? 1)}"></label>
+    </div><div id="c-out"></div></div>`;
+}
+
+function calcResult(p, bal, pct) {
+  const acc = status.account || {};
+  const step = acc.lot_step || 0.01, minLot = acc.min_lot || 0.01;
+  const risk = bal * pct / 100;
+  const perPrice = (p.loss_per_lot - p.commission_per_lot) / (p.sl_distance + 2 * p.slippage);
+  const winPerLot = (Math.abs(p.tp - p.entry) - p.slippage) * perPrice - p.commission_per_lot;
+  const raw = risk / p.loss_per_lot;
+  const lots = Math.floor(raw / step + 1e-9) * step;
+  return { risk, lots: Number(lots.toFixed(4)), minLot, minLoss: minLot * p.loss_per_lot,
+    loss: lots * p.loss_per_lot, win: lots * winPerLot };
+}
+
+function bindCalc(p) {
+  const update = () => {
+    const bal = Number($("c-bal").value), pct = Number($("c-pct").value);
+    localStorage.setItem(CKEY, JSON.stringify({ bal: $("c-bal").value, pct: $("c-pct").value }));
+    if (!(bal > 0) || !(pct > 0)) { $("c-out").innerHTML = `<p class="hint">Enter your balance to get a lot size for this signal.</p>`; return; }
+    const r = calcResult(p, bal, pct);
+    $("c-out").innerHTML = r.lots >= r.minLot
+      ? `<div class="grid">${kv("Your lot size", r.lots, "buy")}${kv("You risk", money(r.risk))}
+          ${kv("Loss at stop", money(r.loss), "sell")}${kv("Profit at target", money(r.win), "buy")}</div>
+         ${pct > 2 ? `<p class="hint warn-text">More than 2% per trade can empty an account in a normal losing streak.</p>` : ""}`
+      : `<div class="status no">Too small for this stop</div>
+         <p class="hint">The smallest lot (${r.minLot}) would lose ${money(r.minLoss)} here – more than your ${money(r.risk)}.
+         Skip this trade, or use a cent account where the smallest trade is 100× smaller.</p>`;
+  };
+  ["c-bal", "c-pct"].forEach((id) => $(id).addEventListener("input", update));
+  update();
+}
+
 // ---------------------------------------------------------------- history
 async function renderHistory() {
   const rows = await load("signals.json");
   $("history").innerHTML = rows.length ? `<div class="card">${rows.map((r) => `
     <details class="hist">
       <summary>
-        <div><span class="pill ${esc(r.direction)}">${esc(r.direction)}</span> <b>${esc(r.timeframe)}</b> · ${r.score}/6
+        <div><span class="pill ${esc(r.direction)}">${esc(r.direction)}</span> <b>${esc(r.timeframe)}</b> · ${r.score}/6 · <span class="muted">#${esc(r.id)}</span>
           <div class="small muted">${esc(when(r.created_at))}</div>
           <div class="small">E ${num(r.entry)} · SL ${num(r.sl)} · TP ${num(r.tp)}</div>
           ${r.risk_status !== "OK" ? `<div class="small bad-text">${esc(r.risk_status.replaceAll("_", " "))}</div>` : `<div class="small muted">${r.lots} lots · risk ${money(r.potential_loss)}</div>`}
@@ -221,6 +267,11 @@ async function renderResults() {
     const tr = await load("tracking.json");
     parts.push(`<h3 class="section">Forward test (tracking only – not signals)</h3><div class="card"><p class="hint">${esc(tr.note)}</p></div>`);
     for (const [name, v] of Object.entries(tr.setups)) {
+      const target = v.target || 100, done = Math.min(v.stats.closed || 0, target);
+      if (v.verdict) parts.push(`<div class="card"><h3>${esc(name)} · progress</h3>
+        <progress class="bar" value="${done}" max="${target}"></progress>
+        <p class="small">${done} of ${target} closed trades needed before judging.</p>
+        <p class="small"><b>Verdict:</b> ${esc(v.verdict)}</p></div>`);
       parts.push(statBlock(`${name} · ${v.timeframes.join(", ")}${v.htf_filter ? " · HTF filter" : ""}`, v.stats));
       const ref = (tr.backtest_reference || {})[name];
       if (ref) parts.push(`<p class="disclaimer">Backtest for comparison: ${esc(ref)}</p>`);
@@ -352,20 +403,50 @@ function jBlock(title, st) {
   </div>${st.n < 30 ? `<p class="hint">Under 30 trades – too few to judge.</p>` : ""}</div>`;
 }
 
-function renderJournal() {
+// Compare a journal trade with the bot signal it followed. Prices in $ of gold; R = move / planned risk.
+function jCompare(r, sig) {
+  if (!sig || !sig.entry || !sig.sl) return null;
+  const sign = sig.direction === "BUY" ? 1 : -1, risk = Math.abs(sig.entry - sig.sl);
+  if (!(risk > 0)) return null;
+  const entry = Number(r.entry), exit = Number(r.exit);
+  const mySign = r.direction === "BUY" ? 1 : -1;
+  const yourR = (exit - entry) * mySign / risk;                    // ignores costs
+  const notes = [];
+  if (r.direction !== sig.direction) notes.push("opposite direction to the signal");
+  const entryDiff = (entry - sig.entry) * sign;                     // + = worse than planned
+  if (Math.abs(entryDiff) >= 0.5) notes.push(`entry ${entryDiff > 0 ? "worse" : "better"} than planned by $${Math.abs(entryDiff).toFixed(2)}`);
+  const beyondSl = (sig.sl - exit) * sign;                          // + = exit past the stop
+  const toTp = (sig.tp - exit) * sign;                              // + = exit before the target
+  if (beyondSl > 0.5) notes.push(`exit $${beyondSl.toFixed(2)} past the stop loss (stop moved or not set?)`);
+  else if (yourR > 0 && toTp > 0.5) notes.push("closed a winner before the take profit");
+  else if (yourR <= 0 && beyondSl < -0.5) notes.push("closed a loser before the stop");
+  return { yourR, botR: sig.r_multiple, outcome: sig.outcome, notes };
+}
+
+async function renderJournal() {
+  let signals = [];
+  try { signals = await load("signals.json"); } catch (e) { /* offline or none yet */ }
+  const sigById = Object.fromEntries(signals.map((s) => [String(s.id), s]));
   const rows = jLoad().sort((a, b) => (b.time || "").localeCompare(a.time || ""));
   const all = jStats(rows), followed = jStats(rows.filter((r) => r.followed)), own = jStats(rows.filter((r) => !r.followed));
+  const linked = rows.map((r) => jCompare(r, sigById[String(r.signal)])).filter(Boolean);
+  const closedBot = linked.filter((c) => c.botR !== null && c.botR !== undefined);
+  const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  const habit = (txt) => linked.filter((c) => c.notes.some((n) => n.includes(txt))).length;
+  const yourAvg = avg(linked.map((c) => c.yourR)), botAvg = avg(closedBot.map((c) => c.botR));
   $("journal").innerHTML = `
     <div class="card"><h3>Add a trade you took in MT5</h3>
       <form id="jform" class="jform">
+        <label>Bot signal you followed (optional)<select name="signal" id="jsig"><option value="">— none / my own trade —</option>
+          ${signals.slice(0, 30).map((s) => `<option value="${esc(s.id)}">#${esc(s.id)} ${esc(s.direction)} ${esc(s.timeframe)} · ${esc(when(s.created_at))} · E ${num(s.entry)}</option>`).join("")}
+        </select></label>
         <label>Date & time<input name="time" type="datetime-local" required value="${nowLocal()}"></label>
-        <label>Direction<select name="direction"><option>BUY</option><option>SELL</option></select></label>
-        <label>Lots<input name="lots" type="number" step="0.01" min="0.01" inputmode="decimal" required></label>
-        <label>Entry price<input name="entry" type="number" step="0.01" inputmode="decimal" required></label>
+        <label>Direction<select name="direction" id="jdir"><option>BUY</option><option>SELL</option></select></label>
+        <label>Lots<input name="lots" id="jlots" type="number" step="0.01" min="0.01" inputmode="decimal" required></label>
+        <label>Entry price<input name="entry" id="jentry" type="number" step="0.01" inputmode="decimal" required></label>
         <label>Exit price<input name="exit" type="number" step="0.01" inputmode="decimal" required></label>
         <label>Profit / loss in $ (from MT5)<input name="pl" type="number" step="0.01" inputmode="decimal" placeholder="leave empty to estimate"></label>
-        <label class="check"><input name="followed" type="checkbox" checked> I followed a bot signal (entry, SL, TP, lots)</label>
-        <label>Signal # (optional)<input name="signal" type="text" inputmode="numeric"></label>
+        <label class="check"><input name="followed" id="jfollowed" type="checkbox"> I followed a bot signal (entry, SL, TP, lots)</label>
         <label>Notes<input name="notes" type="text" maxlength="200"></label>
         <button type="submit" class="btn">Save trade</button>
       </form>
@@ -375,18 +456,42 @@ function renderJournal() {
     ${jBlock("All my trades", all)}
     ${jBlock("When I followed the bot", followed)}
     ${jBlock("My own trades", own)}
-    ${rows.length ? `<div class="card"><h3>Trades</h3>${rows.map((r) => `
+    ${linked.length ? `<div class="card"><h3>You vs the bot's plan</h3><div class="grid">
+        ${kv("Trades linked to a signal", linked.length)}
+        ${kv("Your average R", yourAvg === null ? "—" : num(yourAvg) + "R")}
+        ${kv("Bot's average R, same signals", botAvg === null ? "still open" : num(botAvg) + "R")}
+        ${kv("Winners closed early", habit("winner before"))}
+        ${kv("Exits past the stop", habit("past the stop"))}
+        ${kv("Worse entries", habit("worse than planned"))}
+      </div><p class="hint">R = profit or loss divided by the planned risk (entry to stop). Your R ignores costs; the bot's includes them.
+      If your R is clearly below the bot's on the same signals, the gap is execution, not the signals.</p></div>` : ""}
+    ${rows.length ? `<div class="card"><h3>Trades</h3>${rows.map((r) => {
+      const c = jCompare(r, sigById[String(r.signal)]);
+      const bot = c ? (c.botR === null || c.botR === undefined ? esc(c.outcome || "open") : `${num(c.botR)}R (${esc(c.outcome)})`) : "";
+      return `
       <div class="row"><div><b class="${r.direction === "BUY" ? "good-text" : "bad-text"}">${esc(r.direction)}</b> ${esc(r.lots)} lot
         <div class="small muted">${esc((r.time || "").replace("T", " "))} · ${num(r.entry)} → ${num(r.exit)}${r.followed ? " · bot" : ""}${r.signal ? " #" + esc(r.signal) : ""}</div>
-        ${r.notes ? `<div class="small muted">${esc(r.notes)}</div>` : ""}</div>
+        ${r.notes ? `<div class="small muted">${esc(r.notes)}</div>` : ""}
+        ${c ? `<div class="small cmp">You ${num(c.yourR)}R · bot ${bot}<br>${c.notes.length
+            ? `<span class="warn-text">${c.notes.map(esc).join(" · ")}</span>` : `<span class="muted">Matches the plan</span>`}</div>`
+          : r.signal ? `<div class="small muted">Signal #${esc(r.signal)} is no longer in the last 300 signals</div>` : ""}</div>
         <div class="r"><b class="${Number(r.pl) >= 0 ? "good-text" : "bad-text"}">${money(r.pl)}</b>
-        <div><button class="link" data-del="${esc(r.id)}">delete</button></div></div></div>`).join("")}</div>` : ""}
+        <div><button class="link" data-del="${esc(r.id)}">delete</button></div></div></div>`;
+    }).join("")}</div>` : ""}
     <div class="card"><h3>Backup</h3>
       <p class="small">Your journal lives only in this browser. Export it now and then (save the file in iCloud Drive / Files).</p>
       <div class="btns"><button class="btn" id="jexport">Export</button>
       <label class="btn">Import<input id="jimport" type="file" accept="application/json,.json" hidden></label></div>
     </div>`;
 
+  $("jsig").addEventListener("change", () => {
+    const s = sigById[$("jsig").value];
+    $("jfollowed").checked = !!s;
+    if (!s) return;
+    $("jdir").value = s.direction;
+    if (!$("jentry").value) $("jentry").value = s.entry;
+    if (!$("jlots").value && s.lots > 0) $("jlots").value = s.lots;
+  });
   $("jform").addEventListener("submit", (ev) => {
     ev.preventDefault();
     const f = new FormData(ev.target);
@@ -433,7 +538,7 @@ async function refresh() {
     else if (tab === "history") await renderHistory();
     else if (tab === "results") await renderResults();
     else if (tab === "calendar") renderCalendar();
-    else if (tab === "journal") renderJournal();
+    else if (tab === "journal") await renderJournal();
     else if (tab === "more") await renderMore();
   } catch (err) {
     $("conn").className = "conn bad";
@@ -443,5 +548,5 @@ async function refresh() {
 
 openTabFromHash();
 if (tab === "signal") refresh();
-setInterval(() => { if (tab === "signal" || tab === "history") refresh(); }, 60000);
+setInterval(() => { const typing = document.activeElement && document.activeElement.tagName === "INPUT"; if (!typing && (tab === "signal" || tab === "history")) refresh(); }, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });

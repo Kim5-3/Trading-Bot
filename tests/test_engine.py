@@ -194,3 +194,16 @@ def test_weekly_report_sunday_once_with_next_week_news(tmp_path):
     assert len(reports) == 1                                      # once per week
     assert "CPI inflation report" in reports[0] and "Thu 10 Dec 13:30 UTC" in reports[0]
     assert "Forward test" in reports[0]
+
+
+def test_forward_verdict_is_honest():
+    from goldbot.engine import forward_verdict, progress_bar
+    assert "too early" in forward_verdict({"closed": 12, "expectancy_r": 0.5, "expectancy_ci95": (-0.2, 1.2)}, 0.19)
+    assert "losing" in forward_verdict({"closed": 40, "expectancy_r": -0.4, "expectancy_ci95": (-0.7, -0.1)}, 0.19)
+    assert "negative so far" in forward_verdict({"closed": 40, "expectancy_r": -0.05, "expectancy_ci95": (-0.4, 0.3)}, 0.19)
+    assert "well below" in forward_verdict({"closed": 40, "expectancy_r": 0.05, "expectancy_ci95": (-0.3, 0.4)}, 0.19)
+    assert "on track" in forward_verdict({"closed": 40, "expectancy_r": 0.2, "expectancy_ci95": (-0.1, 0.5)}, 0.19)
+    v = forward_verdict({"closed": 120, "expectancy_r": 0.3, "expectancy_ci95": (0.05, 0.55)}, 0.19)
+    assert "time to decide" in v and "above zero" in v
+    assert progress_bar(23) == "▓▓░░░░░░░░ 23/100"
+    assert progress_bar(150).endswith("100/100")

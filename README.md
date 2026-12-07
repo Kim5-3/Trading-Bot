@@ -66,6 +66,9 @@ GitHub's own schedule stays on as a backup. The app warns if the bot has not run
 - **Signal tab:** the current verdict per timeframe (**H1** by default; M15 was switched off after research showed it
   loses after costs), with entry, SL, TP, lot size,
   the six votes behind it, and what would invalidate it.
+  Under the plan, **Lot size for your account** takes your own balance and risk % (saved only on your phone)
+  and gives the lot size, loss at stop and profit at target for that signal, including costs. If even the
+  smallest lot would risk too much, it says so.
 - **NO TRADE** means a valid setup exists but something forbids it: risk limit, margin, news window,
   spread, or daily limits. The reason is shown.
 - **Telegram** pings you for new signals, take profit or stop loss reached, invalidations, news
@@ -75,6 +78,9 @@ GitHub's own schedule stays on as a backup. The app warns if the bot has not run
   It gives your real win rate, profit factor, drawdown and losing streak, split into "followed the bot" and
   "my own trades". It is stored **only on your phone** (browser storage), never uploaded. Use *Export*
   now and then to keep a backup file. Deleting Safari website data erases it.
+  Pick the **bot signal you followed** (signal numbers are shown in History) and the journal compares your trade
+  with the plan: late or worse entries, winners closed before the take profit, exits past the stop loss, and your
+  average R against the bot's R on the same signals.
 - Change settings by editing `config.yaml` on GitHub (the GitHub iPhone app works). The next run uses them.
 
 ## How a signal is decided
@@ -170,9 +176,14 @@ the **H1 volatility squeeze breakout** with the higher-timeframe filter (final t
 95% range −0.09 to +0.48, 91 trades; see `docs/research/`). The bot now records this setup live on new
 data, with the same rules as the research, and follows each trade to its stop, target or expiry. It
 **never sends alerts for it** and keeps it out of your signal history. The *Forward test* section of
-the Results tab compares the live numbers with the backtest. After 100 or more closed trades, if the
+the Results tab shows a progress bar towards 100 closed trades and a plain verdict (too early, on track, below
+the backtest, or losing), and the Sunday Telegram report repeats it. After 100 or more closed trades, if the
 95% range is still above zero, it can be considered for real signals. Settings: `track_setups`,
 `track_timeframes`, `track_require_htf`.
+
+**Scalping (M5) was tested and rejected** (Dec 2026, 18 months of M5 data): the six-vote strategy lost
+−0.17R per trade on unseen data (95% range −0.34 to −0.005), and all 14 setups lost money in training.
+Costs are about 8% of an M5 stop versus 2% on H1. See `docs/research/2026-12-07-m5-scalping.md`.
 
 ## News calendar
 
@@ -188,7 +199,7 @@ Forecast/consensus numbers are not published by official sources, so "surprise" 
 python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt
 python -m goldbot --demo          # synthetic prices, app at http://127.0.0.1:8000
 python -m goldbot                 # real data (needs TWELVEDATA_API_KEY in .env)
-python -m pytest                  # 58 tests
+python -m pytest                  # 59 tests
 ```
 `data_source: mt5` also works on Windows with MetaTrader 5 (read-only; it never sends orders).
 
