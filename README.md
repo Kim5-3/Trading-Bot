@@ -71,6 +71,10 @@ GitHub's own schedule stays on as a backup. The app warns if the bot has not run
 - **Telegram** pings you for new signals, take profit or stop loss reached, invalidations, news
   warnings, data problems, a daily summary and a **Sunday weekly report** (last week, forward test,
   next week's news). Each alert is sent once. A one-time "Gold bot connected" message confirms the setup.
+- **Journal tab:** log the trades you actually take in MT5: direction, lots, entry, exit and the P/L MT5 shows.
+  It gives your real win rate, profit factor, drawdown and losing streak, split into "followed the bot" and
+  "my own trades". It is stored **only on your phone** (browser storage), never uploaded. Use *Export*
+  now and then to keep a backup file. Deleting Safari website data erases it.
 - Change settings by editing `config.yaml` on GitHub (the GitHub iPhone app works). The next run uses them.
 
 ## How a signal is decided
@@ -174,8 +178,8 @@ the Results tab compares the live numbers with the backtest. After 100 or more c
 
 FOMC dates are read automatically from federalreserve.gov. The BLS site (CPI, jobs report) blocks automated
 downloads, so those dates are copied by hand into `events.yaml` from <https://www.bls.gov/schedule/>.
-The file currently holds CPI and jobs-report dates up to **December 2027**; add the next year's schedule before then.
-PPI, PCE (bea.gov) or other events can be added the same way.
+The file currently holds CPI, jobs-report, PPI (BLS) and PCE / Personal Income and Outlays (bea.gov) dates up to
+**December 2027**; add the next year's schedules before then. Other events can be added the same way.
 Forecast/consensus numbers are not published by official sources, so "surprise" is not computed.
 
 ## Run on a computer (optional)

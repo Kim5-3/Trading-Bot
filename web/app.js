@@ -324,6 +324,106 @@ async function renderMore() {
     <div class="card"><h3>About</h3><p class="small">Signals-only analysis of gold (XAU/USD). Nothing here can place trades. No system is 100% accurate and losses can exceed planned risk because of gaps and slippage.</p></div>`;
 }
 
+// ---------------------------------------------------------------- journal (your real MT5 trades)
+// Stored ONLY on this device (localStorage). Never uploaded; the public site cannot see it.
+const JKEY = "gold_journal_v1";
+const jLoad = () => { try { return JSON.parse(localStorage.getItem(JKEY)) || []; } catch (e) { return []; } };
+const jSave = (rows) => localStorage.setItem(JKEY, JSON.stringify(rows));
+const nowLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+
+function jStats(rows) {
+  const pl = rows.map((r) => Number(r.pl)).filter((x) => Number.isFinite(x));
+  const wins = pl.filter((x) => x > 0), losses = pl.filter((x) => x <= 0);
+  let eq = 0, peak = 0, dd = 0, streak = 0, maxStreak = 0;
+  for (const x of pl) { eq += x; peak = Math.max(peak, eq); dd = Math.max(dd, peak - eq); streak = x <= 0 ? streak + 1 : 0; maxStreak = Math.max(maxStreak, streak); }
+  const gw = wins.reduce((a, b) => a + b, 0), gl = -losses.reduce((a, b) => a + b, 0);
+  return { n: pl.length, wins: wins.length, total: eq, winRate: pl.length ? Math.round(100 * wins.length / pl.length) : null,
+    avgWin: wins.length ? gw / wins.length : null, avgLoss: losses.length ? -gl / losses.length : null,
+    pf: gl > 0 ? gw / gl : null, dd, maxStreak };
+}
+
+function jBlock(title, st) {
+  if (!st.n) return "";
+  return `<div class="card"><h3>${esc(title)}</h3><div class="grid">
+    ${kv("Trades", st.n)}${kv("Win rate", st.winRate + "%")}
+    ${kv("Total P/L", money(st.total), st.total >= 0 ? "good-text" : "bad-text")}${kv("Profit factor", st.pf === null ? "—" : num(st.pf))}
+    ${kv("Avg win / loss", `${money(st.avgWin)} / ${money(st.avgLoss)}`)}${kv("Max drawdown", money(st.dd))}
+    ${kv("Max losing streak", st.maxStreak)}
+  </div>${st.n < 30 ? `<p class="hint">Under 30 trades – too few to judge.</p>` : ""}</div>`;
+}
+
+function renderJournal() {
+  const rows = jLoad().sort((a, b) => (b.time || "").localeCompare(a.time || ""));
+  const all = jStats(rows), followed = jStats(rows.filter((r) => r.followed)), own = jStats(rows.filter((r) => !r.followed));
+  $("journal").innerHTML = `
+    <div class="card"><h3>Add a trade you took in MT5</h3>
+      <form id="jform" class="jform">
+        <label>Date & time<input name="time" type="datetime-local" required value="${nowLocal()}"></label>
+        <label>Direction<select name="direction"><option>BUY</option><option>SELL</option></select></label>
+        <label>Lots<input name="lots" type="number" step="0.01" min="0.01" inputmode="decimal" required></label>
+        <label>Entry price<input name="entry" type="number" step="0.01" inputmode="decimal" required></label>
+        <label>Exit price<input name="exit" type="number" step="0.01" inputmode="decimal" required></label>
+        <label>Profit / loss in $ (from MT5)<input name="pl" type="number" step="0.01" inputmode="decimal" placeholder="leave empty to estimate"></label>
+        <label class="check"><input name="followed" type="checkbox" checked> I followed a bot signal (entry, SL, TP, lots)</label>
+        <label>Signal # (optional)<input name="signal" type="text" inputmode="numeric"></label>
+        <label>Notes<input name="notes" type="text" maxlength="200"></label>
+        <button type="submit" class="btn">Save trade</button>
+      </form>
+      <p class="hint">Saved only on this phone – never uploaded. Use the P/L MT5 shows (it includes your real spread and commission).
+      An empty P/L is estimated with ${status.account && status.account.contract_size ? status.account.contract_size : 100} oz per lot and no costs.</p>
+    </div>
+    ${jBlock("All my trades", all)}
+    ${jBlock("When I followed the bot", followed)}
+    ${jBlock("My own trades", own)}
+    ${rows.length ? `<div class="card"><h3>Trades</h3>${rows.map((r) => `
+      <div class="row"><div><b class="${r.direction === "BUY" ? "good-text" : "bad-text"}">${esc(r.direction)}</b> ${esc(r.lots)} lot
+        <div class="small muted">${esc((r.time || "").replace("T", " "))} · ${num(r.entry)} → ${num(r.exit)}${r.followed ? " · bot" : ""}${r.signal ? " #" + esc(r.signal) : ""}</div>
+        ${r.notes ? `<div class="small muted">${esc(r.notes)}</div>` : ""}</div>
+        <div class="r"><b class="${Number(r.pl) >= 0 ? "good-text" : "bad-text"}">${money(r.pl)}</b>
+        <div><button class="link" data-del="${esc(r.id)}">delete</button></div></div></div>`).join("")}</div>` : ""}
+    <div class="card"><h3>Backup</h3>
+      <p class="small">Your journal lives only in this browser. Export it now and then (save the file in iCloud Drive / Files).</p>
+      <div class="btns"><button class="btn" id="jexport">Export</button>
+      <label class="btn">Import<input id="jimport" type="file" accept="application/json,.json" hidden></label></div>
+    </div>`;
+
+  $("jform").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    const lots = Number(f.get("lots")), entry = Number(f.get("entry")), exit = Number(f.get("exit"));
+    const sign = f.get("direction") === "BUY" ? 1 : -1;
+    const size = (status.account && status.account.contract_size) || 100;
+    let pl = f.get("pl") === "" ? (exit - entry) * sign * lots * size : Number(f.get("pl"));
+    const row = { id: String(Date.now()), time: f.get("time"), direction: f.get("direction"), lots, entry, exit,
+      pl: Math.round(pl * 100) / 100, followed: f.get("followed") === "on", signal: String(f.get("signal") || "").trim(),
+      notes: String(f.get("notes") || "").trim() };
+    if (![lots, entry, exit, row.pl].every(Number.isFinite)) return alert("Please enter valid numbers.");
+    const all = jLoad(); all.push(row); jSave(all); renderJournal();
+  });
+  $("journal").querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => {
+    if (!confirm("Delete this trade from the journal?")) return;
+    jSave(jLoad().filter((r) => r.id !== b.dataset.del)); renderJournal();
+  }));
+  $("jexport").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(jLoad(), null, 1)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = `gold-journal-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  $("jimport").addEventListener("change", async (ev) => {
+    const file = ev.target.files[0]; if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!Array.isArray(data)) throw new Error("not a journal file");
+      const clean = data.filter((r) => r && r.id && r.direction && Number.isFinite(Number(r.pl)));
+      const byId = Object.fromEntries(jLoad().map((r) => [r.id, r]));
+      clean.forEach((r) => { byId[r.id] = r; });
+      jSave(Object.values(byId)); renderJournal();
+      alert(`Imported ${clean.length} trades.`);
+    } catch (e) { alert("Could not import: " + e.message); }
+  });
+}
+
 // ---------------------------------------------------------------- loop
 async function refresh() {
   try {
@@ -333,6 +433,7 @@ async function refresh() {
     else if (tab === "history") await renderHistory();
     else if (tab === "results") await renderResults();
     else if (tab === "calendar") renderCalendar();
+    else if (tab === "journal") renderJournal();
     else if (tab === "more") await renderMore();
   } catch (err) {
     $("conn").className = "conn bad";

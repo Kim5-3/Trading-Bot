@@ -95,3 +95,88 @@
 - time: "2027-12-10 13:30"
   name: "CPI inflation report (BLS)"
   impact: high
+
+# Official PPI (https://www.bls.gov/schedule/news_release/ppi.htm) and PCE / Personal Income and Outlays
+# (https://www.bea.gov/news/schedule) schedules, copied 7 Dec 2026. 08:30 New York time converted to UTC.
+
+- time: "2026-11-13 13:30"
+  name: "PPI producer prices (BLS)"
+  impact: high
+- time: "2026-12-15 13:30"
+  name: "PPI producer prices (BLS)"
+  impact: high
+- time: "2027-01-14 13:30"
+  name: "PPI producer prices (BLS)"
+  impact: high
+- time: "2027-02-12 13:30"
+  name: "PPI producer prices (BLS)"
+  impact: high
+- time: "2027-03-12 13:30"
+  name: "PPI producer prices (BLS)"
+  impact: high
+- time: "2027-04-14 12:30"
+  name: "PPI producer prices (BLS)"
+  impact: high
+- time: "2027-05-13 12:30"
+  name: "PPI producer prices (BLS)"
+  impact: high
+- time: "2027-06-11 12:30"
+  name: "PPI producer prices (BLS)"
+  impact: high
+- time: "2027-07-15 12:30"
+  name: "PPI producer prices (BLS)"
+  impact: high
+- time: "2027-08-10 12:30"
+  name: "PPI producer prices (BLS)"
+  impact: high
+- time: "2027-09-10 12:30"
+  name: "PPI producer prices (BLS)"
+  impact: high
+- time: "2027-10-15 12:30"
+  name: "PPI producer prices (BLS)"
+  impact: high
+- time: "2027-11-12 13:30"
+  name: "PPI producer prices (BLS)"
+  impact: high
+- time: "2027-12-15 13:30"
+  name: "PPI producer prices (BLS)"
+  impact: high
+- time: "2026-12-23 13:30"
+  name: "PCE inflation / personal income (BEA)"
+  impact: high
+- time: "2027-01-28 13:30"
+  name: "PCE inflation / personal income (BEA)"
+  impact: high
+- time: "2027-02-25 13:30"
+  name: "PCE inflation / personal income (BEA)"
+  impact: high
+- time: "2027-03-31 12:30"
+  name: "PCE inflation / personal income (BEA)"
+  impact: high
+- time: "2027-04-29 12:30"
+  name: "PCE inflation / personal income (BEA)"
+  impact: high
+- time: "2027-05-27 12:30"
+  name: "PCE inflation / personal income (BEA)"
+  impact: high
+- time: "2027-06-25 12:30"
+  name: "PCE inflation / personal income (BEA)"
+  impact: high
+- time: "2027-07-29 12:30"
+  name: "PCE inflation / personal income (BEA)"
+  impact: high
+- time: "2027-08-25 12:30"
+  name: "PCE inflation / personal income (BEA)"
+  impact: high
+- time: "2027-09-30 12:30"
+  name: "PCE inflation / personal income (BEA)"
+  impact: high
+- time: "2027-10-28 12:30"
+  name: "PCE inflation / personal income (BEA)"
+  impact: high
+- time: "2027-11-24 13:30"
+  name: "PCE inflation / personal income (BEA)"
+  impact: high
+- time: "2027-12-22 13:30"
+  name: "PCE inflation / personal income (BEA)"
+  impact: high
