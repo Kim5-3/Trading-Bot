@@ -63,7 +63,8 @@ GitHub's own schedule stays on as a backup. The app warns if the bot has not run
 
 ## Daily use
 
-- **Signal tab:** the current verdict per timeframe (M15 and H1 by default), with entry, SL, TP, lot size,
+- **Signal tab:** the current verdict per timeframe (**H1** by default; M15 was switched off after research showed it
+  loses after costs), with entry, SL, TP, lot size,
   the six votes behind it, and what would invalidate it.
 - **NO TRADE** means a valid setup exists but something forbids it: risk limit, margin, news window,
   spread, or daily limits. The reason is shown.
