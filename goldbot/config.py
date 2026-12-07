@@ -21,6 +21,8 @@ class Settings:
     # ---- market data
     symbol: str = "XAU/USD"
     data_source: str = "twelvedata"     # "twelvedata" (free key), "mt5" (Windows only) or "demo"
+    backup_source: str = "itick"        # used only if Twelve Data fails and ITICK_API_KEY is set; "none" = off
+    backup_max_price_gap_pct: float = 3.0   # reject backup prices this far from the last good price
     timeframes: list[str] = field(default_factory=lambda: ["M15", "H1"])
     primary_timeframe: str = "M15"
     eval_timeframe: str = "M5"          # finer candles used to judge SL/TP hits after entry
@@ -70,6 +72,7 @@ class Settings:
     max_signals_per_day: int = 6
     max_consecutive_losses: int = 4     # pause new tradable signals for the rest of the UTC day
     signal_expiry_candles: int = 48     # in setup-timeframe candles
+    max_entry_chase_r: float = 0.3      # skip entering once price ran this share of the stop past the entry
     weekend_block_minutes: int = 120    # no new trades this long before the Friday close (gap risk); 0 = off
     rollover_block_minutes: int = 30    # no new trades this long before/after the daily 17:00 NY break; 0 = off
 
@@ -84,6 +87,7 @@ class Settings:
     notify_no_trade: bool = False       # setups blocked by risk/event limits
     notify_outcomes: bool = True
     notify_invalidated: bool = True
+    notify_too_late: bool = True        # one alert when an active signal's price runs past its entry limit
     notify_events: bool = True
     notify_volatility: bool = True
     notify_data_problems: bool = True
@@ -112,7 +116,7 @@ RANGES = {
     "sl_atr_multiplier": (0.3, 10.0), "sl_min_atr": (0.1, 10), "sl_max_atr": (0.5, 20),
     "max_spread_fraction_of_sl": (0.01, 1.0), "max_margin_fraction": (0.01, 1.0),
     "daily_max_loss_percent": (0.1, 50.0), "max_signals_per_day": (1, 100), "max_consecutive_losses": (1, 50),
-    "signal_expiry_candles": (1, 1000), "weekend_block_minutes": (0, 1440), "rollover_block_minutes": (0, 240), "event_block_before_minutes": (0, 720),
+    "signal_expiry_candles": (1, 1000), "max_entry_chase_r": (0.05, 1.0), "weekend_block_minutes": (0, 1440), "rollover_block_minutes": (0, 240), "event_block_before_minutes": (0, 720),
     "event_block_after_minutes": (0, 720), "event_warn_minutes": (0, 1440),
     "daily_summary_hour_utc": (0, 23), "weekly_report_hour_utc": (0, 23), "port": (1, 65535), "poll_seconds": (5, 3600),
 }
@@ -148,6 +152,10 @@ def validate(s: Settings) -> None:
         raise ValueError("config: sl_min_atr cannot be above sl_max_atr")
     if s.data_source not in ("twelvedata", "mt5", "demo"):
         raise ValueError("config: data_source must be twelvedata, mt5 or demo")
+    if s.backup_source not in ("itick", "none"):
+        raise ValueError("config: backup_source must be itick or none")
+    if not 0.1 <= s.backup_max_price_gap_pct <= 50:
+        raise ValueError("config: backup_max_price_gap_pct must be between 0.1 and 50")
 
 
 def load_settings(path: Path | None = None) -> Settings:

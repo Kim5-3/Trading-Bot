@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from .config import ROOT, load_env, load_settings, secret
-from .datasource import build_source
+from .datasource import build_backup, build_source
 from .db import Database
 from .engine import Engine, MemoryLog
 from .notifier import Notifier
@@ -37,7 +37,7 @@ def main(argv=None) -> int:
     engine = Engine(settings, build_source(settings, secret), db,
                     Notifier(secret("TELEGRAM_BOT_TOKEN"), secret("TELEGRAM_CHAT_ID")),
                     site_dir=site, events_file=ROOT / "events.yaml", site_url=secret("SITE_URL"),
-                    memlog=memlog, backups=not args.no_backups)
+                    memlog=memlog, backups=not args.no_backups, backup_source=build_backup(settings, secret))
     status = engine.run_once()
     for tf, t in status.get("timeframes", {}).items():
         a = t.get("analysis") or {}

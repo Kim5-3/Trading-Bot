@@ -61,6 +61,15 @@ root → Save. After a minute your app is at `https://<you>.github.io/gold-bot/`
 
 GitHub's own schedule stays on as a backup. The app warns if the bot has not run for 40 minutes while the market is open.
 
+**9. Backup prices (optional).** If Twelve Data fails, the bot can redo that run with prices from **iTick**
+(free plan, personal use, no card): sign up at <https://itick.org>, copy the API token, and add it as the secret
+`ITICK_API_KEY`. The backup is used only when Twelve Data fails, never mixed with it in one run; the app shows a
+yellow banner when it was used. Its 4-hour candles are built from 1-hour candles, and its prices are rejected if
+they are more than 3% from the last Twelve Data price (`backup_max_price_gap_pct`). Without the key nothing changes.
+The iTick dashboard shows an **expiry date** for the free plan: press *Renew* before it, or the backup stops
+(the bot keeps running on Twelve Data; the error says the iTick key was rejected). Tested Dec 2026: free plan
+uses `api-free.itick.org`, returns at most 500 candles per request, prices matched Twelve Data within about $1.
+
 ## Daily use
 
 - **Signal tab:** the current verdict per timeframe (**H1** by default; M15 was switched off after research showed it
@@ -69,6 +78,11 @@ GitHub's own schedule stays on as a backup. The app warns if the bot has not run
   Under the plan, **Lot size for your account** takes your own balance and risk % (saved only on your phone)
   and gives the lot size, loss at stop and profit at target for that signal, including costs. If even the
   smallest lot would risk too much, it says so.
+- **Still OK to enter?** While a signal is active, the Signal tab shows its planned entry, the **"don't enter
+  above/below" limit** (entry plus 30% of the stop distance, `max_entry_chase_r`) and a verdict at the latest
+  price: still inside the entry zone, too late, near the stop, or already at the stop/target. The Telegram signal
+  includes the same limit, and one more alert is sent if price runs past it (`notify_too_late`). The app's price can
+  be up to 15 minutes old, so compare the limit with the live price in MT5.
 - **NO TRADE** means a valid setup exists but something forbids it: risk limit, margin, news window,
   spread, or daily limits. The reason is shown.
 - **Telegram** pings you for new signals, take profit or stop loss reached, invalidations, news
@@ -199,7 +213,7 @@ Forecast/consensus numbers are not published by official sources, so "surprise" 
 python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt
 python -m goldbot --demo          # synthetic prices, app at http://127.0.0.1:8000
 python -m goldbot                 # real data (needs TWELVEDATA_API_KEY in .env)
-python -m pytest                  # 59 tests
+python -m pytest                  # 67 tests
 ```
 `data_source: mt5` also works on Windows with MetaTrader 5 (read-only; it never sends orders).
 

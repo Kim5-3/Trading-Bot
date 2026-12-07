@@ -57,6 +57,7 @@ class TradePlan:
     spread: float
     slippage: float
     commission_per_lot: float
+    entry_limit: float = 0.0    # do not enter beyond this price (BUY: above, SELL: below)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -108,7 +109,8 @@ def plan_trade(direction: str, bid: float, ask: float, atr_value: float, spec: S
             min_lot_risk=round(min_lot_risk, 2) if math.isfinite(min_lot_risk) else 0.0,
             min_lot_margin=round(spec.volume_min * margin_per_lot, 2),
             loss_per_lot=round(loss_per_lot, 2) if math.isfinite(loss_per_lot) else 0.0,
-            spread=round(spread, spec.digits), slippage=s.slippage, commission_per_lot=s.commission_per_lot)
+            spread=round(spread, spec.digits), slippage=s.slippage, commission_per_lot=s.commission_per_lot,
+            entry_limit=round(entry + sign * sl_dist * s.max_entry_chase_r, spec.digits) if math.isfinite(sl_dist) else 0.0)
 
     valid = (all(math.isfinite(v) for v in (entry, sl, tp, atr_value, loss_per_lot, win_per_lot))
              and entry > 0 and sl > 0 and sl_dist > 0 and balance > 0 and loss_per_lot > 0
@@ -140,6 +142,36 @@ def net_r(direction: str, entry: float, exit_price: float, exit_kind: str, sl_di
     money = (move - slippage - exit_slip) * per_price - commission_per_lot
     risk = (sl_distance + 2 * slippage) * per_price + commission_per_lot
     return round(money / risk, 3)
+
+
+def entry_check(direction: str, entry: float, sl: float, tp: float, bid: float, ask: float,
+                max_chase_r: float) -> dict:
+    """Is it still sensible to enter an active signal at today's price? For people who see the alert late.
+
+    moved_r: how far the fill price has moved from the planned entry, in multiples of the planned stop
+    distance (+ = in the trade's favour, i.e. a worse entry)."""
+    sign = 1 if direction == "BUY" else -1
+    price = ask if direction == "BUY" else bid
+    risk = abs(entry - sl)
+    limit = round(entry + sign * risk * max_chase_r, 2)
+    out = {"price": price, "entry_limit": limit, "moved": None, "moved_r": None, "rr_now": None}
+    if not (risk > 0 and math.isfinite(price) and price > 0):
+        return {**out, "ok": False, "verdict": "No usable price to check against"}
+    moved = (price - entry) * sign
+    to_sl, to_tp = (price - sl) * sign, (tp - price) * sign
+    out.update(moved=round(moved, 2), moved_r=round(moved / risk, 2),
+               rr_now=round(to_tp / to_sl, 2) if to_sl > 0 and to_tp > 0 else None)
+    side = "above" if direction == "BUY" else "below"
+    if to_sl <= 0:
+        return {**out, "ok": False, "verdict": "Price is at or beyond the stop loss - do not enter"}
+    if to_tp <= 0:
+        return {**out, "ok": False, "verdict": "Price already reached the take profit - do not enter"}
+    if moved / risk > max_chase_r:
+        return {**out, "ok": False, "verdict": f"Too late - price ran ${moved:.2f} past the entry, {side} the "
+                                               f"{limit:.2f} limit. Entering now gives only 1:{out['rr_now']:g}"}
+    if moved / risk < -0.5:
+        return {**out, "ok": False, "verdict": "Price moved more than half-way to the stop - skip this one"}
+    return {**out, "ok": True, "verdict": f"Still inside the entry zone - do not enter {side} {limit:.2f}"}
 
 
 def time_block(now, s) -> str | None:

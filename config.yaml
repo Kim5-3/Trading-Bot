@@ -3,6 +3,8 @@
 
 symbol: XAU/USD
 data_source: twelvedata        # twelvedata (free key) | mt5 (Windows only) | demo (synthetic)
+backup_source: itick           # used only if Twelve Data fails and the ITICK_API_KEY secret is set; none = off
+backup_max_price_gap_pct: 3.0  # ignore backup prices this far (%) from the last Twelve Data price
 timeframes: [H1]               # setup timeframes; each is confirmed by its higher timeframe (M15->H1, H1->H4)
                                # M15 removed 7 Dec 2026: research on 3.6 years showed it loses after costs
                                # (docs/research/2026-12-07-deeper-history.md). Research still tests M15 monthly.
@@ -48,6 +50,7 @@ daily_max_loss_percent: 2.0
 max_signals_per_day: 6
 max_consecutive_losses: 4
 signal_expiry_candles: 48
+max_entry_chase_r: 0.3       # "too late to enter" once price ran 30% of the stop distance past the entry
 weekend_block_minutes: 120     # no new trades in the last 2 h before the Friday close (weekend gap risk); 0 = off
 rollover_block_minutes: 30     # no new trades 30 min before / after the daily 17:00-18:00 New York break; 0 = off
 
@@ -62,6 +65,7 @@ notify_sell: true
 notify_no_trade: false         # true = also alert setups blocked by the risk limit
 notify_outcomes: true
 notify_invalidated: true
+notify_too_late: true         # one alert if an active signal runs past its entry limit
 notify_events: true
 notify_volatility: true
 notify_data_problems: true

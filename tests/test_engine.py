@@ -207,3 +207,133 @@ def test_forward_verdict_is_honest():
     assert "time to decide" in v and "above zero" in v
     assert progress_bar(23) == "▓▓░░░░░░░░ 23/100"
     assert progress_bar(150).endswith("100/100")
+
+
+def test_active_signal_check_and_one_too_late_alert(tmp_path):
+    s, src, db, n, eng = make(tmp_path, min_score=1, watch_score=0, require_htf_agreement=False,
+                              account_balance=1_000_000.0, timeframes=["H1"], primary_timeframe="H1")
+    src.now = WED
+    eng.run_once(WED)
+    ok_rows = [r for r in db.open_signals("H1") if r["risk_status"] == "OK"]
+    if not ok_rows:
+        pytest.skip("demo data produced no tradable H1 signal at this time")
+    sig = ok_rows[-1]
+    status = json.loads((tmp_path / "data" / "status.json").read_text(encoding="utf-8"))
+    act = status["timeframes"]["H1"]["active_signal"]
+    assert act["id"] == sig["id"] and "verdict" in act and "entry_limit" in act
+    # Move the signal so the current price is well past its entry limit, keeping stop and target valid.
+    price = status["price"]["ask"] if sig["direction"] == "BUY" else status["price"]["bid"]
+    sign = 1 if sig["direction"] == "BUY" else -1
+    db.update_signal(sig["id"], entry=price - sign * 15, sl=price - sign * 45, tp=price + sign * 60)
+    for k in range(2):
+        later = WED + timedelta(minutes=1 + k)
+        src.now = later
+        eng.run_once(later)
+    late = [m for m in n.sent if "past the entry limit" in m]
+    if not any(o["id"] == sig["id"] for o in db.open_signals("H1")):
+        pytest.skip("signal closed by the demo price path")
+    assert len(late) == 1 and f"#{sig['id']}" in late[0]
+    status = json.loads((tmp_path / "data" / "status.json").read_text(encoding="utf-8"))
+    assert status["timeframes"]["H1"]["active_signal"]["ok"] is False
+
+
+# ---------------------------------------------------------------- backup price source
+def _itick_rows(start, n, minutes, price=4000.0):
+    return [{"t": int((start + timedelta(minutes=minutes * i)).timestamp() * 1000), "o": price + i, "h": price + i + 2,
+             "l": price + i - 1, "c": price + i + 1, "v": 10, "tu": 0} for i in range(n)]
+
+
+def test_itick_parsing_paging_and_h4(monkeypatch):
+    from goldbot.datasource import ItickSource
+    s = settings(candles=8)
+    src = ItickSource(s, "tok")
+    start = datetime(2026, 11, 24, 0, 0, tzinfo=timezone.utc)   # Tuesday: no weekend gaps
+    h1 = _itick_rows(start, 32, 60)
+    calls = []
+
+    def fake_get(params):
+        calls.append(params)
+        assert params["region"] == "GB" and params["code"] == "XAUUSD"
+        if params["kType"] == 2:
+            return _itick_rows(start, 8, 5)
+        end = params.get("et")
+        rows = [r for r in h1 if end is None or r["t"] <= end]
+        return rows[-20:]                                         # pretend the API returns at most 20 per call
+    monkeypatch.setattr(src, "_get", fake_get)
+    m5 = src.candles("M5", 8)
+    assert len(m5) == 8 and str(m5["time"].dt.tz) == "UTC"
+    h4 = src.candles("H4", 8)
+    assert len([c for c in calls if c["kType"] == 5]) == 2           # paged with "et"
+    assert len(h4) == 8 and (h4["time"].dt.hour % 4 == 0).all()
+    first = h4.iloc[0]                                               # 4 H1 bars -> 1 H4 bar
+    assert first["open"] == 4000 and first["close"] == 4004 and first["high"] == 4005 and first["low"] == 3999
+    n = len(calls)
+    assert len(src.candles("H1", 8)) == 8 and len(calls) == n        # H1 reuses the same download
+    assert src.tick().bid == m5.iloc[-1]["close"]
+
+
+def test_itick_error_reply_raises(monkeypatch):
+    import io
+    from goldbot.datasource import DataSourceError, ItickSource
+    src = ItickSource(settings(), "tok")
+    seen = {}
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(req, timeout=30):
+        seen["token"] = req.get_header("Token")
+        return Resp(b'{"code": 1, "msg": "invalid token", "data": null}')
+    monkeypatch.setattr("goldbot.datasource.urllib.request.urlopen", fake_urlopen)
+    with pytest.raises(DataSourceError, match="invalid token"):
+        src.candles("M5", 10)
+    assert seen["token"] == "tok"
+
+
+class _Broken:
+    requests_made = 0
+
+    def connect(self):
+        return True
+
+    def symbol_spec(self):
+        from goldbot.datasource import spec_from_settings
+        return spec_from_settings(settings())
+
+    def candles(self, *a, **k):
+        from goldbot.datasource import DataSourceError
+        raise DataSourceError("Twelve Data request failed: HTTP 500")
+
+    def tick(self):
+        return self.candles()
+
+
+def test_backup_source_used_when_main_fails(tmp_path):
+    s, src, db, n, eng = make(tmp_path)
+    eng.source, eng.backup_source = _Broken(), src
+    status = eng.run_once(WED)
+    assert "backup" in status["data_backup"] and "HTTP 500" in status["data_backup"]
+    assert status["data_source"].endswith("(backup)") and not status["errors"]
+    assert status["timeframes"] and all("analysis" in t for t in status["timeframes"].values())
+    assert not any("data problem" in m.lower() for m in n.sent)
+
+
+def test_backup_price_far_from_last_good_is_rejected(tmp_path):
+    s, src, db, n, eng = make(tmp_path)
+    eng.run_once(WED)                                  # main source works: remembers the last good price
+    good = db.get("last_good_price")["bid"]
+    db.put("last_good_price", {"bid": good * 1.10, "time": "x"})
+    eng.source, eng.backup_source = _Broken(), src
+    status = eng.run_once(WED + timedelta(minutes=15))
+    assert status["errors"] and "away from the last good price" in status["errors"][0]
+
+
+def test_no_backup_means_plain_error(tmp_path):
+    s, src, db, n, eng = make(tmp_path)
+    eng.source = _Broken()
+    status = eng.run_once(WED)
+    assert "HTTP 500" in status["errors"][0] and "data_backup" not in status

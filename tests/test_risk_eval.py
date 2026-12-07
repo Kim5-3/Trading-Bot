@@ -195,3 +195,30 @@ def test_time_block_weekend_and_rollover():
     # switched off
     off = Settings(weekend_block_minutes=0, rollover_block_minutes=0)
     assert time_block(u(2026, 12, 11, 21, 0), off) is None
+
+
+# ---------------------------------------------------------------- still OK to enter?
+def test_entry_limit_on_plan():
+    p = plan(balance=100000.0)
+    assert p.status == OK
+    assert p.entry_limit == pytest.approx(p.entry + 0.3 * p.sl_distance, abs=0.011)
+    s = plan(direction="SELL", balance=100000.0)
+    assert s.entry_limit == pytest.approx(s.entry - 0.3 * s.sl_distance, abs=0.011)
+
+
+def test_entry_check_cases():
+    from goldbot.risk import entry_check
+    # BUY entry 2000, SL 1990, TP 2020; limit = 2003 with 0.3 R
+    ok = entry_check("BUY", 2000, 1990, 2020, 2001.0, 2001.2, 0.3)
+    assert ok["ok"] and ok["entry_limit"] == 2003 and "2003.00" in ok["verdict"]
+    late = entry_check("BUY", 2000, 1990, 2020, 2005.0, 2005.2, 0.3)
+    assert not late["ok"] and "Too late" in late["verdict"] and late["moved_r"] == pytest.approx(0.52)
+    assert late["rr_now"] == pytest.approx(14.8 / 15.2, abs=0.01)
+    near_sl = entry_check("BUY", 2000, 1990, 2020, 1994.0, 1994.2, 0.3)
+    assert not near_sl["ok"] and "half-way" in near_sl["verdict"]
+    assert "stop loss" in entry_check("BUY", 2000, 1990, 2020, 1989.0, 1989.2, 0.3)["verdict"]
+    assert "take profit" in entry_check("BUY", 2000, 1990, 2020, 2021.0, 2021.2, 0.3)["verdict"]
+    # SELL uses the bid; limit below the entry
+    sell = entry_check("SELL", 2000, 2010, 1980, 1996.0, 1996.3, 0.3)
+    assert sell["entry_limit"] == 1997 and not sell["ok"] and "below" in sell["verdict"]
+    assert entry_check("SELL", 2000, 2010, 1980, 1998.5, 1998.8, 0.3)["ok"]

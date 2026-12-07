@@ -186,6 +186,142 @@ class TwelveDataSource:
 
 
 # --------------------------------------------------------------------------------------------
+class ItickSource:
+    """Backup price source: iTick free plan (https://itick.org, personal use, 5 requests/minute).
+
+    Spot gold is XAUUSD in region GB on the forex endpoints. iTick has no 4-hour candles, so H4 is built
+    from H1 candles (aligned to 00:00 UTC). Used only when Twelve Data fails; never mixed within a run."""
+    URL = "https://api-free.itick.org/forex/kline"   # free-plan address; paid plans use api.itick.org
+    KTYPE = {"M1": 1, "M5": 2, "M15": 3, "M30": 4, "H1": 5, "D1": 8}
+    PER_MINUTE = 5
+    PAGE = 500           # the free plan returns at most 500 candles per request (tested Dec 2026)
+    MAX_PAGES = 4
+
+    def __init__(self, settings, token: str | None):
+        self.settings = settings
+        self.token = token
+        self._cache: dict[str, pd.DataFrame] = {}
+        self._calls: list[float] = []
+        self.requests_made = 0
+
+    def connect(self) -> bool:
+        if not self.token:
+            raise DataSourceError("ITICK_API_KEY is not set")
+        return True
+
+    def shutdown(self) -> None:
+        pass
+
+    def is_connected(self) -> bool:
+        return bool(self.token)
+
+    def _throttle(self) -> None:
+        now = time.time()
+        self._calls = [c for c in self._calls if now - c < 60]
+        if len(self._calls) >= self.PER_MINUTE:
+            time.sleep(max(0.0, 61 - (now - self._calls[0])))
+        self._calls.append(time.time())
+
+    def _get(self, params: dict) -> list:
+        query = urllib.parse.urlencode(params)
+        for attempt in range(2):
+            self._throttle()
+            req = urllib.request.Request(f"{self.URL}?{query}",
+                                         headers={"accept": "application/json", "token": self.token})
+            try:
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    body = json.loads(resp.read())
+            except urllib.error.HTTPError as exc:
+                if exc.code == 429 and attempt == 0:
+                    time.sleep(61)
+                    continue
+                if exc.code == 401:
+                    raise DataSourceError("iTick key rejected - the free plan may have expired "
+                                          "(renew it in the iTick dashboard)") from None
+                raise DataSourceError(f"iTick request failed: HTTP {exc.code}") from None
+            except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+                if attempt == 0:
+                    time.sleep(3)
+                    continue
+                raise DataSourceError(f"iTick request failed: {type(exc).__name__}") from None
+            self.requests_made += 1
+            if not isinstance(body, dict) or body.get("code") != 0:
+                if isinstance(body, dict) and "Invalid API key" in str(body.get("message", "")):
+                    raise DataSourceError("iTick key rejected - the free plan may have expired (renew it in the iTick dashboard)")
+                msg = body.get("msg") if isinstance(body, dict) else "unexpected reply"
+                raise DataSourceError(f"iTick error: {msg}")
+            return body.get("data") or []
+        raise DataSourceError("iTick request failed")
+
+    def _kline(self, ktype: int, count: int) -> pd.DataFrame:
+        rows, end = [], None
+        for _ in range(self.MAX_PAGES):
+            params = {"region": "GB", "code": "XAUUSD", "kType": ktype, "limit": str(min(self.PAGE, count))}
+            if end is not None:
+                params["et"] = end
+            page = self._get(params)
+            if not page:
+                break
+            rows += page
+            first = min(int(r["t"]) for r in page)
+            if len({int(r["t"]) for r in rows}) >= count or (end is not None and first >= end):
+                break
+            end = first - 1
+        if not rows:
+            raise DataSourceError("iTick returned no candles")
+        df = pd.DataFrame(rows).drop_duplicates("t")
+        df["time"] = pd.to_datetime(df["t"].astype("int64"), unit="ms", utc=True)
+        df = df.rename(columns={"o": "open", "h": "high", "l": "low", "c": "close", "v": "volume"})
+        for c in ("open", "high", "low", "close"):
+            df[c] = df[c].astype(float)
+        df["volume"] = pd.to_numeric(df["volume"], errors="coerce").fillna(0.0) if "volume" in df else 0.0
+        df["spread"] = int(round(self.settings.assumed_spread / 10 ** -self.settings.digits))
+        return df[["time", "open", "high", "low", "close", "volume", "spread"]].sort_values("time").tail(count) \
+            .reset_index(drop=True)
+
+    def candles(self, timeframe: str, count: int, end_date: str | None = None) -> pd.DataFrame:
+        if end_date:
+            raise DataSourceError("iTick backup does not support historical paging by date")
+        if timeframe in self._cache:
+            return self._cache[timeframe].tail(count).reset_index(drop=True)
+        if timeframe in ("H1", "H4"):
+            # one H1 download (4x the count) serves both H1 and the H4 candles built from it
+            if "_h1raw" not in self._cache:
+                self._cache["_h1raw"] = self._kline(self.KTYPE["H1"], count * 4)
+            h1 = self._cache["_h1raw"]
+        if timeframe == "H4":
+            df = (h1.set_index("time").resample("4h", origin="epoch", label="left", closed="left")
+                  .agg({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum", "spread": "last"})
+                  .dropna(subset=["open"]).reset_index())
+        elif timeframe == "H1":
+            df = h1
+        elif timeframe in self.KTYPE:
+            df = self._kline(self.KTYPE[timeframe], count)
+        else:
+            raise DataSourceError(f"iTick backup has no {timeframe} candles")
+        df, removed = clean_candles(df, timeframe)
+        if df.empty:
+            raise DataSourceError(f"iTick returned no usable {timeframe} candles")
+        self._cache[timeframe] = df
+        return df.tail(count).reset_index(drop=True)
+
+    def tick(self) -> Tick:
+        """Latest price = close of the newest eval-timeframe candle (no extra request)."""
+        df = self.candles(self.settings.eval_timeframe, self.settings.candles)
+        last = df.iloc[-1]
+        bid = float(last["close"])
+        t = (pd.Timestamp(last["time"]) + pd.Timedelta(minutes=TIMEFRAME_MINUTES[self.settings.eval_timeframe])).to_pydatetime()
+        return Tick(bid=bid, ask=round(bid + self.settings.assumed_spread, self.settings.digits),
+                    time=min(t, datetime.now(timezone.utc)))
+
+    def symbol_spec(self) -> SymbolSpec:
+        return spec_from_settings(self.settings)
+
+    def account_balance(self) -> float | None:
+        return None
+
+
+# --------------------------------------------------------------------------------------------
 class MT5Source:
     """Read-only MetaTrader 5 access (Windows). Never calls order_send."""
 
@@ -325,6 +461,13 @@ class DemoSource:
 
     def account_balance(self) -> float | None:
         return None
+
+
+def build_backup(settings, secret):
+    """Second price source used only when the main one fails (None = no backup configured)."""
+    if settings.data_source == "twelvedata" and settings.backup_source == "itick" and secret("ITICK_API_KEY"):
+        return ItickSource(settings, secret("ITICK_API_KEY"))
+    return None
 
 
 def build_source(settings, secret):

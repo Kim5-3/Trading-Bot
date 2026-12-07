@@ -24,8 +24,8 @@ from .evaluator import evaluate
 from .indicators import MIN_BARS, add_indicators
 from .notifier import Notifier, format_signal
 from .performance import performance, stats
-from .risk import (NO_TRADE_COUNT, NO_TRADE_DAILY, NO_TRADE_EVENT, NO_TRADE_STREAK, OK, net_r, plan_trade,
-                   time_block)
+from .risk import (NO_TRADE_COUNT, NO_TRADE_DAILY, NO_TRADE_EVENT, NO_TRADE_STREAK, OK, entry_check, net_r,
+                   plan_trade, time_block)
 from .setups import SETUPS, add_context
 from .signals import analyze, htf_trend, quality_filters
 
@@ -120,8 +120,10 @@ def _clean(o):
 
 class Engine:
     def __init__(self, settings: Settings, source, db: Database, notifier: Notifier, site_dir: Path,
-                 events_file: Path, site_url: str | None = None, memlog: MemoryLog | None = None, backups: bool = True):
+                 events_file: Path, site_url: str | None = None, memlog: MemoryLog | None = None, backups: bool = True,
+                 backup_source=None):
         self.s, self.source, self.db, self.notifier = settings, source, db, notifier
+        self.backup_source = backup_source
         self.site_dir, self.events_file, self.site_url = Path(site_dir), Path(events_file), site_url
         self.memlog = memlog
         self.backups = backups
@@ -163,7 +165,20 @@ class Engine:
             return status
 
         try:
-            self._analyse(now, status, risk_ev)
+            try:
+                self._analyse(now, status, risk_ev, self.source)
+            except DataSourceError as exc:
+                if self.backup_source is None:
+                    raise
+                # Main source failed: redo the whole analysis on the backup (prices are never mixed in one run)
+                log.warning("Main data source failed (%s) - using the backup source", exc)
+                status["timeframes"] = {}
+                status["data_backup"] = f"Main price source failed ({exc}); this run used the backup source."
+                try:
+                    self._analyse(now, status, risk_ev, self.backup_source, backup=True)
+                except DataSourceError as exc2:
+                    status.pop("data_backup", None)
+                    raise DataSourceError(f"{exc} - backup also failed: {exc2}") from None
         except DataSourceError as exc:
             log.error("Data error: %s", exc)
             status["errors"].append(str(exc))
@@ -181,20 +196,29 @@ class Engine:
             status["errors"].append(f"Event calendar: {exc}")
             return [], [f"Event calendar error: {exc}"]
 
-    def _analyse(self, now, status, risk_ev):
+    def _analyse(self, now, status, risk_ev, source, backup: bool = False):
         s = self.s
-        self.source.connect()
-        spec = self.source.symbol_spec()
+        source.connect()
+        spec = source.symbol_spec()
         balance = s.account_balance
         candles: dict[str, pd.DataFrame] = {}
 
         def get(tf):
             if tf not in candles:
-                candles[tf] = self.source.candles(tf, s.candles)
+                candles[tf] = source.candles(tf, s.candles)
             return candles[tf]
 
         eval_df = get(s.eval_timeframe)
-        tick = self.source.tick()
+        tick = source.tick()
+        last_good = self.db.get("last_good_price")
+        if backup and last_good:
+            gap = abs(tick.bid - last_good["bid"]) / last_good["bid"] * 100
+            if gap > s.backup_max_price_gap_pct:
+                raise DataSourceError(f"Backup price {tick.bid:.2f} is {gap:.1f}% away from the last good price "
+                                      f"{last_good['bid']:.2f} - not used")
+        if not backup:
+            self.db.put("last_good_price", {"bid": tick.bid, "time": tick.time.isoformat(timespec="seconds")})
+        status["data_source"] = (type(source).__name__.replace("Source", "") + " (backup)") if backup else s.data_source
         age_min = (now - tick.time).total_seconds() / 60
         stale = market_state(now) == "open" and age_min > s.stale_after_minutes
         status["price"] = {"bid": tick.bid, "ask": tick.ask, "spread": round(tick.spread, spec.digits),
@@ -231,8 +255,30 @@ class Engine:
                 status["errors"].append(f"Tracking {tf}: {exc}")
 
         self._evaluate_open(eval_df, get, now)
+        self._active_signals(status, tick, stale, now)
         self._evaluate_tracked(eval_df, get, now)
-        status["requests_used"] = getattr(self.source, "requests_made", None)
+        status["requests_used"] = getattr(source, "requests_made", None)
+
+    def _active_signals(self, status, tick, stale, now):
+        """For each open, tradable signal: is it still sensible to enter at the current price?"""
+        s = self.s
+        for tf in s.timeframes:
+            box = status["timeframes"].get(tf)
+            if box is None:
+                continue
+            live = [o for o in self.db.open_signals(tf) if o["risk_status"] == OK and not o["invalidated_at"]]
+            if not live:
+                continue
+            sig = live[-1]
+            chk = entry_check(sig["direction"], sig["entry"], sig["sl"], sig["tp"], tick.bid, tick.ask,
+                              s.max_entry_chase_r)
+            box["active_signal"] = {k: sig[k] for k in ("id", "direction", "entry", "sl", "tp", "lots", "created_at")}
+            box["active_signal"].update(chk, checked_at=now.isoformat(timespec="seconds"), stale=stale)
+            if (not stale and not chk["ok"] and chk["moved_r"] is not None and chk["moved_r"] > s.max_entry_chase_r
+                    and s.notify_too_late and self.db.alert_once(f"late:{sig['id']}")):
+                self.notifier.send(f"⏱ {sig['direction']} {tf} signal #{sig['id']}: price {chk['price']:.2f} is past "
+                                   f"the entry limit {chk['entry_limit']:.2f}. If you are not in yet, don't chase it - "
+                                   f"entering now gives only 1:{chk['rr_now']:g}. If you are in, keep your SL/TP.")
 
     def _account_block(self, now, risk_ev) -> str | None:
         s = self.s

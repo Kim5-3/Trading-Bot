@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 
 from .config import ROOT, load_env, load_settings, secret
-from .datasource import build_source
+from .datasource import build_backup, build_source
 from .db import Database
 from .engine import Engine, MemoryLog
 from .notifier import Notifier
@@ -46,7 +46,8 @@ def main() -> None:
     db = Database(site / "data" / "goldbot.db")
     engine = Engine(settings, build_source(settings, secret), db,
                     Notifier(secret("TELEGRAM_BOT_TOKEN"), secret("TELEGRAM_CHAT_ID")),
-                    site_dir=site, events_file=ROOT / "events.yaml", memlog=memlog)
+                    site_dir=site, events_file=ROOT / "events.yaml", memlog=memlog,
+                    backup_source=build_backup(settings, secret))
 
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site))
     server = http.server.ThreadingHTTPServer((settings.host, settings.port), handler)

@@ -43,7 +43,10 @@ def format_signal(symbol: str, analysis: dict, plan: dict, final_action: str, si
     tf = analysis["timeframe"]
     head = f"{'🟢' if d == 'BUY' else '🔴'} {d} SIGNAL" if final_action in ("BUY", "SELL") else f"⚪ NO TRADE ({d} setup)"
     lines = [head, f"{symbol} {tf} · score {analysis['score']}/6 · {analysis['htf']} {analysis['htf_trend']}"]
-    lines += [f"Entry {plan['entry']:.2f}", f"Stop loss {plan['sl']:.2f} ({plan['sl_basis']})",
+    lines += [f"Entry {plan['entry']:.2f}"]
+    if plan.get("entry_limit"):
+        lines.append(f"Don't enter {'above' if d == 'BUY' else 'below'} {plan['entry_limit']:.2f} (too late after that)")
+    lines += [f"Stop loss {plan['sl']:.2f} ({plan['sl_basis']})",
               f"Take profit {plan['tp']:.2f}", f"R:R 1:{plan['reward_risk']:g} (after costs 1:{plan['net_reward_risk']:g})"]
     if plan["status"] == "OK":
         lines.append(f"Lots {plan['lots']:g} · risk ${plan['potential_loss']:.2f} · target ${plan['potential_profit']:.2f}")

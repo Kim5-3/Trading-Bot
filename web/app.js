@@ -69,6 +69,7 @@ function banners() {
   if (e.blocking) out.push(`<div class="banner warn">📅 <b>${esc(e.blocking.name)}</b> at ${esc(when(e.blocking.time))} – new signals paused (${e.window.before} min before → ${e.window.after} min after).</div>`);
   else if (e.warning) out.push(`<div class="banner warn">📅 <b>${esc(e.warning.name)}</b> soon: ${esc(when(e.warning.time))}</div>`);
   (s.errors || []).forEach((x) => out.push(`<div class="banner bad">${esc(x)}</div>`));
+  if (s.data_backup) out.push(`<div class="banner warn">${esc(s.data_backup)} Prices may differ slightly from usual.</div>`);
   if (s.market && s.market.state === "stale") out.push(`<div class="banner warn">${esc(s.market.message)} – no new signals until data is live.</div>`);
   const age = (Date.now() - new Date(s.updated_at)) / 60000;
   if (age > 40 && marketShouldBeOpen()) out.push(`<div class="banner warn">The bot has not run for ${Math.round(age)} min although the market is open. Data shown may be old – check the cron-job.org timer or press Run workflow on GitHub.</div>`);
@@ -83,7 +84,7 @@ function renderSignal() {
     $("tf-chips").innerHTML = "";
     $("signal-card").className = "card signal WAIT";
     $("signal-card").innerHTML = `<div class="action">—</div><div class="sub">${esc(status.market ? status.market.message : "Waiting for the first run")}</div>`;
-    ["plan-card"].forEach((id) => $(id).classList.add("hidden"));
+    ["plan-card", "entry-card"].forEach((id) => $(id).classList.add("hidden"));
     $("analysis-card").innerHTML = ""; $("tech-card").innerHTML = "";
     return;
   }
@@ -101,7 +102,8 @@ function renderSignal() {
   if (!t || !t.analysis) {
     $("signal-card").className = "card signal WAIT";
     $("signal-card").innerHTML = `<div class="action">—</div><div class="sub">${esc((t && t.error) || "No analysis")}</div>`;
-    $("plan-card").classList.add("hidden"); $("analysis-card").innerHTML = ""; $("tech-card").innerHTML = "";
+    $("plan-card").classList.add("hidden"); $("entry-card").classList.add("hidden");
+    $("analysis-card").innerHTML = ""; $("tech-card").innerHTML = "";
     return;
   }
   const a = t.analysis, p = t.plan, fin = t.final_action;
@@ -118,12 +120,16 @@ function renderSignal() {
     <div class="meter">${[1, 2, 3, 4, 5, 6].map((i) => `<i class="${i <= a.score ? "on" : ""}"></i>`).join("")}</div>
     <div class="sub small">${esc(selectedTf)} candle closed ${esc(ago(t.last_closed_candle))}${t.fresh ? "" : " · too old to signal"}</div>`;
 
+  renderEntry(t.active_signal);
+
   if (p) {
     const ok = p.status === "OK", cls = p.direction === "BUY" ? "buy" : "sell";
     $("plan-card").classList.remove("hidden");
     $("plan-card").innerHTML = `
       <h3>Entry, stop & target · ${esc(p.direction)}</h3>
       <div class="status ${ok ? "ok" : "no"}">${esc(p.status_text)}</div>
+      ${!t.fresh && t.active_signal ? `<p class="hint warn-text">This plan is recalculated at the latest price. The bot's actual signal is #${esc(t.active_signal.id)} above – use its entry, stop and target.</p>` : ""}
+      ${p.entry_limit ? `<p class="hint">Don't enter ${p.direction === "BUY" ? "above" : "below"} <b>${num(p.entry_limit)}</b> – after that the trade is too late.</p>` : ""}
       <div class="grid">
         ${kv("Entry", num(p.entry), cls)}${kv("Reward : risk", `1:${p.reward_risk} (net 1:${p.net_reward_risk})`)}
         ${kv("Stop loss", num(p.sl), "sell")}${kv("Take profit", num(p.tp), "buy")}
@@ -168,6 +174,24 @@ function renderSignal() {
       ${kv("EMA 20", num(i.ema20))}${kv("EMA 50", num(i.ema50))}${kv("EMA 200", num(i.ema200))}${kv("RSI 14", num(i.rsi, 1))}
       ${kv("MACD hist", num(i.macd_hist, 3))}${kv("ATR 14", num(i.atr))}${kv("ADX 14", num(i.adx, 1))}${kv("Bollinger width", num(i.bb_width) + "%")}
     </div>`;
+}
+
+// ---------------------------------------------------------------- still OK to enter?
+function renderEntry(s) {
+  const el = $("entry-card");
+  if (!s) { el.classList.add("hidden"); return; }
+  const side = s.direction === "BUY" ? "above" : "below";
+  el.classList.remove("hidden");
+  el.innerHTML = `
+    <h3>Active signal #${esc(s.id)} · ${esc(s.direction)} · still OK to enter?</h3>
+    <div class="status ${s.ok && !s.stale ? "ok" : "no"}">${esc(s.stale ? "Price data is stale – check MT5 before doing anything" : s.verdict)}</div>
+    <div class="grid">
+      ${kv("Planned entry", num(s.entry), s.direction === "BUY" ? "buy" : "sell")}${kv(`Don't enter ${side}`, num(s.entry_limit), "sell")}
+      ${kv("Stop loss", num(s.sl), "sell")}${kv("Take profit", num(s.tp), "buy")}
+      ${kv("Price at last check", num(s.price))}${kv("R:R from that price", s.rr_now === null || s.rr_now === undefined ? "—" : "1:" + num(s.rr_now))}
+    </div>
+    <p class="hint">Signal sent ${esc(ago(s.created_at))}; price checked ${esc(ago(s.checked_at))}. The app's price can be up to 15 minutes old –
+    compare with the live price in MT5: enter only if it is not ${side} ${num(s.entry_limit)}, and use this stop and target.</p>`;
 }
 
 // ---------------------------------------------------------------- lot size calculator
