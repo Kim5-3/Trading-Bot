@@ -105,3 +105,18 @@ data on `gh-pages`. Claims below were checked in the source, not taken from the 
 |---|---|---|
 | ×1 | +0.10R | +0.44R |
 | ×3 | +0.03R | +0.32R, range +0.05..+0.58 |
+
+**Step 2 – statistics module, done 12 Dec 2026** (tests: 84 pass)
+
+| Item | Where |
+|---|---|
+| Verdict categories (Insufficient / Negative / Inconclusive / Promising but unconfirmed / Statistically supported) | `statistics.verdict`, in every `stats()` result |
+| Block bootstrap 95% range for average R (block ≈ n^⅓, fixed seed) | `statistics.block_bootstrap_ci` |
+| Monte Carlo of the next 100 trades: drawdown, losing streak, chance negative (from 30 trades) | `statistics.monte_carlo` |
+| Benjamini–Hochberg q-values: research variants (validation) and strategy combinations | `backtest.compare`, `research.cmd_strategies` |
+| Sharpe / Sortino per trade, recovery factor, by-year | `statistics.ratios`, `statistics.by_year` |
+| Shown in the app: final test, walk-forward, live signals, forward test | Results tab, "could it be luck?" cards |
+
+Real H1 results (see `docs/research/2026-12-12-robustness.md`): the default rules and the whole "no chasing"
+variant are **Inconclusive**; BUY + no chasing is **Promising but unconfirmed** (92 trades, streak-aware range
++0.13..+0.75R, q ≈ 0.03 after 34 comparisons) – **but 2026 was negative for every version**, including the candidate.

@@ -143,6 +143,12 @@ def cmd_compare(s, spec, tf):
         print(f"  WF fold {f['fold']}: chose {f['chosen']}  n={r['closed']} E={r['expectancy_r']}")
     c = wf["combined_out_of_sample"]
     print(f"  WF combined out-of-sample: n={c['closed']} E={c['expectancy_r']} CI={c['expectancy_ci95']} p={c['p_value']}")
+    for label, rb in (("final test", report.get("final_test_robustness")), ("walk-forward", wf["robustness"])):
+        if rb:
+            mc = rb["monte_carlo"] or {}
+            print(f"  {label}: {rb['verdict']} - block CI {rb['expectancy_block_ci95']}; next {mc.get('trades')} trades: "
+                  f"drawdown median {mc.get('max_drawdown_r', {}).get('median')}R / bad case "
+                  f"{mc.get('max_drawdown_r', {}).get('p95')}R, chance negative {mc.get('chance_negative_pct')}%")
     for k, v in report["entry_delay_test"]["results"].items():
         print(f"  delay {k:7s} n={v['closed']} E={v['expectancy_r']} WR={v['win_rate']}%")
     for k, v in report["cost_test"]["results"].items():
@@ -183,6 +189,17 @@ def cmd_strategies(s, spec, tf):
             print(f"  {key:62s} train n={tr['closed']:4d} E={tr['expectancy_r']!s:7s} | valid n={va['closed']:4d} "
                   f"E={va['expectancy_r']!s:7s} WR={va['win_rate']}%" +
                   (f"  ** TEST n={ft['closed']} E={ft['expectancy_r']} CI={ft['expectancy_ci95']}" if ft else ""))
+    from .statistics import bh_qvalues, robustness
+    keys = list(out)
+    q_dev = bh_qvalues([stats(by_split(every[k], bounds)["train"] + by_split(every[k], bounds)["validation"])["p_value"]
+                        for k in keys])
+    cands = [k for k in keys if out[k]["candidate"]]
+    q_test = dict(zip(cands, bh_qvalues([out[k]["final_test"]["p_value"] for k in cands])))
+    for k, q in zip(keys, q_dev):
+        out[k]["train_validation_q"] = q
+        if k in q_test:
+            out[k]["final_test_robustness"] = rb = robustness(by_split(every[k], bounds)["test"], q=q_test[k])
+            print(f"  {k}: {rb['verdict']} ({rb['verdict_reason']}); block CI={rb['expectancy_block_ci95']}")
     wf = walk_forward(every, ind)
     report = {"timeframe": tf, "bars": len(ind),
               "period": [ind["time"].iloc[0].isoformat(), ind["time"].iloc[-1].isoformat()],

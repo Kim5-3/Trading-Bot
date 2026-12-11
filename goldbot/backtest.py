@@ -23,6 +23,7 @@ from .exits import MODELS, simulate_exit
 from .events import Event, event_risk
 from .indicators import MIN_BARS, add_indicators
 from .performance import performance, stats
+from .statistics import bh_qvalues, robustness
 from .risk import NO_TRADE_EVENT, plan_trade, time_block
 from .signals import analyze, quality_filters
 
@@ -233,7 +234,7 @@ def walk_forward(results: dict, ind: pd.DataFrame, folds: int = 4) -> dict:
         oos += part
         out.append({"fold": k + 1, "select_until": lo, "test": [lo, hi], "chosen": chosen, "result": stats(part)})
     return {"method": "anchored, choose on all earlier data, test on the next block; final 20% untouched",
-            "folds": out, "combined_out_of_sample": stats(oos)}
+            "folds": out, "combined_out_of_sample": stats(oos), "robustness": robustness(oos)}
 
 
 def compare(ind, bars, tf, settings, spec, events=None, fine=None) -> dict:
@@ -250,6 +251,10 @@ def compare(ind, bars, tf, settings, spec, events=None, fine=None) -> dict:
     eligible = {k: v for k, v in table.items() if v["validation"]["closed"] >= MIN_SELECT_TRADES
                 and v["train"]["expectancy_r"] is not None and v["train"]["expectancy_r"] > 0}
     chosen = max(eligible, key=lambda k: eligible[k]["validation"]["expectancy_r"]) if eligible else None
+    names = list(table)
+    qs = dict(zip(names, bh_qvalues([table[k]["validation"]["p_value"] for k in names])))
+    for k in names:
+        table[k]["validation_q"] = qs[k]
     delays = {}
     base = "default (score>=5, 1:2, HTF filter)"
     for dl in DELAY_TEST:
@@ -266,12 +271,14 @@ def compare(ind, bars, tf, settings, spec, events=None, fine=None) -> dict:
         "fills": (f"entry {ENTRY_DELAY_MINUTES} min after the signal candle closes, on "
                   f"{'M5' if fine is not None else tf} candles; spread, slippage and commission included"),
         "variants_tested": len(VARIANTS),
-        "variants": {k: {"overrides": v["overrides"], "train": v["train"], "validation": v["validation"]}
+        "variants": {k: {"overrides": v["overrides"], "train": v["train"], "validation": v["validation"],
+                         "validation_q": v["validation_q"]}
                      for k, v in table.items()},
         "chosen": chosen,
         "chosen_rule": (f"highest validation expectancy among variants with >= {MIN_SELECT_TRADES} validation trades "
                         "and positive train expectancy"),
         "final_test": stats(table[chosen]["_parts"]["test"]) if chosen else None,
+        "final_test_robustness": robustness(table[chosen]["_parts"]["test"]) if chosen else None,
         "chosen_breakdown": performance(results[chosen]) if chosen else None,
         "walk_forward": walk_forward(results, ind),
         "entry_delay_test": {"variant": base, "period": "train + validation", "results": delays},
@@ -283,10 +290,6 @@ def compare(ind, bars, tf, settings, spec, events=None, fine=None) -> dict:
     if not chosen:
         report["verdict"] = "No variant had positive train expectancy and enough validation trades - no edge found."
     else:
-        ft = report["final_test"]
-        lo = (ft.get("expectancy_ci95") or [None])[0]
-        report["verdict"] = (
-            "Positive and statistically supported on unseen data" if lo is not None and lo > 0 else
-            "Not proven: final-test expectancy interval includes zero or below" if ft["closed"] else
-            "Final test period produced no trades")
+        rb = report["final_test_robustness"]
+        report["verdict"] = f"Final test (unseen data): {rb['verdict']} - {rb['verdict_reason']}"
     return report

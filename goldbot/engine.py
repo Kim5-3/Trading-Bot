@@ -25,6 +25,7 @@ from .evaluator import evaluate
 from .indicators import MIN_BARS, add_indicators
 from .notifier import Notifier, format_signal
 from .performance import performance, stats
+from .statistics import robustness
 from . import quality
 from .markethours import market_state  # noqa: F401  (re-exported for callers and tests)
 from .risk import (NO_TRADE_COUNT, NO_TRADE_DAILY, NO_TRADE_EVENT, NO_TRADE_RISK, NO_TRADE_STREAK, OK, entry_check, net_r,
@@ -537,6 +538,7 @@ class Engine:
             "setups": {name: {"timeframes": s.track_timeframes, "htf_filter": s.track_require_htf,
                               "rule": (SETUPS[name].__doc__ or "").strip(),
                               "stats": (st := stats([r for r in tracked if r["setup"] == name])),
+                              "robustness": robustness([r for r in tracked if r["setup"] == name]),
                               "target": TRACK_TARGET, "reference_r": TRACK_REFERENCE.get(name),
                               "verdict": forward_verdict(st, TRACK_REFERENCE.get(name))}
                        for name in s.track_setups},

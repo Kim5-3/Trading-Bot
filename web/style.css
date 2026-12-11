@@ -50,6 +50,8 @@ main { padding: env(safe-area-inset-top) 16px calc(90px + env(safe-area-inset-bo
 .status { font-weight: 700; padding: 10px 12px; border-radius: 10px; margin-bottom: 12px; font-size: 14px; }
 .status.ok { background: #10291a; color: var(--buy); }
 .status.no { background: #2c1214; color: var(--sell); }
+.status.maybe { background: #2b2410; color: var(--warn); }
+.status.neutral { background: #1c2230; color: var(--muted); }
 
 .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 14px; }
 .kv { min-width: 0; }

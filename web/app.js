@@ -271,15 +271,45 @@ async function renderHistory() {
 }
 
 // ---------------------------------------------------------------- results
+function verdictClass(v) {
+  return v === "Statistically supported positive expectancy" ? "ok" : v === "Negative expectancy" ? "no"
+    : v === "Promising but unconfirmed" ? "maybe" : "neutral";
+}
+
+function verdictTag(v) {
+  return v ? `<div class="status ${verdictClass(v)}">${esc(v)}</div>` : "";
+}
+
+function robustBlock(title, rb) {
+  if (!rb) return "";
+  const mc = rb.monte_carlo;
+  const years = Object.entries(rb.by_year || {});
+  return `<div class="card"><h3>${esc(title)}</h3>${verdictTag(rb.verdict)}
+    <p class="small">${esc(rb.verdict_reason || "")}</p><div class="grid">
+    ${kv("Avg R 95% range (streak-aware)", ci(rb.expectancy_block_ci95, "R"))}
+    ${rb.q_value == null ? "" : kv("q-value (many tests)", rb.q_value)}
+    ${rb.sharpe_per_trade == null ? "" : kv("Sharpe / trade", rb.sharpe_per_trade)}
+    ${rb.sortino_per_trade == null ? "" : kv("Sortino / trade", rb.sortino_per_trade)}
+    ${rb.recovery_factor == null ? "" : kv("Recovery factor", rb.recovery_factor)}</div>
+    ${mc ? `<p class="small"><b>Next ${mc.trades} trades if the past repeats</b> (${mc.runs} random orders):
+      drawdown usually ${num(mc.max_drawdown_r.median)}R, bad case ${num(mc.max_drawdown_r.p95)}R ·
+      losing streak usually ${mc.losing_streak.median}, bad case ${mc.losing_streak.p95} ·
+      chance of ending below zero ${mc.chance_negative_pct}%</p>` : ""}
+    ${years.length ? `<div class="small"><b>By year</b>${years.map(([y, v]) => `
+      <div class="row"><div>${esc(y)}<div class="small muted">${v.closed} trades · ${pct(v.win_rate)}</div></div>
+      <div class="r ${v.total_r < 0 ? "bad-text" : "good-text"}">${num(v.total_r)}R<div class="small muted">${num(v.expectancy_r)}R avg</div></div></div>`).join("")}</div>` : ""}
+    <p class="hint">Says how much of the past could be luck. It does not predict the future.</p></div>`;
+}
+
 function statBlock(title, s) {
   if (!s) return "";
-  return `<div class="card"><h3>${esc(title)}</h3><div class="grid">
+  return `<div class="card"><h3>${esc(title)}</h3>${s.closed ? verdictTag(s.verdict) : ""}<div class="grid">
     ${kv("Closed", s.closed + (s.open ? ` (+${s.open} open)` : ""))}${kv("Win rate", pct(s.win_rate))}
     ${kv("Win rate 95% range", ci(s.win_rate_ci95, "%"))}${kv("Expectancy", s.expectancy_r === null ? "—" : num(s.expectancy_r) + "R")}
     ${kv("Expectancy 95% range", ci(s.expectancy_ci95, "R"))}${kv("Profit factor", s.profit_factor === null ? "—" : s.profit_factor)}
     ${kv("Avg win / loss", `${num(s.avg_win_r)} / ${num(s.avg_loss_r)}R`)}${kv("Max drawdown", num(s.max_drawdown_r) + "R")}
     ${kv("Max losing streak", s.max_consecutive_losses)}${kv("Total", num(s.total_r) + "R")}
-    ${s.p_value == null ? "" : kv("p-value (edge > 0)", s.p_value)}${s.avg_hold_minutes == null ? "" : kv("Avg hold", Math.round(s.avg_hold_minutes) + " min")}
+    ${s.p_value == null ? "" : kv("p-value (edge > 0)", s.p_value)}${s.recovery_factor == null ? "" : kv("Recovery factor", s.recovery_factor)}${s.avg_hold_minutes == null ? "" : kv("Avg hold", Math.round(s.avg_hold_minutes) + " min")}
   </div>${s.closed && !s.reliable ? `<p class="hint">Under 100 closed trades – too few to judge an edge.</p>` : ""}</div>`;
 }
 
@@ -297,7 +327,8 @@ async function renderResults() {
     const p = await load("performance.json");
     parts.push(`<h3 class="section">Live signals</h3>`, statBlock("All signals (incl. blocked by risk)", p.overall),
       groupTable("By timeframe", p.by_timeframe), groupTable("By session", p.by_session), groupTable("By regime", p.by_regime),
-      groupTable("By candle pattern", p.by_pattern), `<p class="disclaimer">${esc(p.note)}</p>`);
+      groupTable("By candle pattern", p.by_pattern), robustBlock("Live signals · could it be luck?", p.robustness),
+      `<p class="disclaimer">${esc(p.note)}</p>`);
   } catch (e) { parts.push(`<p class="muted">No live results yet.</p>`); }
   try {
     const tr = await load("tracking.json");
@@ -308,7 +339,8 @@ async function renderResults() {
         <progress class="bar" value="${done}" max="${target}"></progress>
         <p class="small">${done} of ${target} closed trades needed before judging.</p>
         <p class="small"><b>Verdict:</b> ${esc(v.verdict)}</p></div>`);
-      parts.push(statBlock(`${name} · ${v.timeframes.join(", ")}${v.htf_filter ? " · HTF filter" : ""}`, v.stats));
+      parts.push(statBlock(`${name} · ${v.timeframes.join(", ")}${v.htf_filter ? " · HTF filter" : ""}`, v.stats),
+        robustBlock(`${name} · could it be luck?`, v.robustness));
       const ref = (tr.backtest_reference || {})[name];
       if (ref) parts.push(`<p class="disclaimer">Backtest for comparison: ${esc(ref)}</p>`);
     }
@@ -321,15 +353,16 @@ async function renderResults() {
     try {
       const b = await load(`backtest_${tf}.json`);
       parts.push(`<h3 class="section">Backtest ${esc(tf)} · ${esc(b.period[0].slice(0, 10))} → ${esc(b.period[1].slice(0, 10))}</h3>
-        <div class="card"><div class="status ${b.verdict && b.verdict.startsWith("Positive") ? "ok" : "no"}">${esc(b.verdict)}</div>
+        <div class="card"><div class="status ${b.final_test_robustness ? verdictClass(b.final_test_robustness.verdict) : "no"}">${esc(b.verdict)}</div>
         <p class="small">${b.variants_tested} variants compared on train/validation; chosen: <b>${esc(b.chosen || "none")}</b>. Final test was unseen during selection.</p>
         <p class="hint">${esc(b.warning)}</p></div>`,
-        statBlock("Final test (unseen data)", b.final_test),
+        statBlock("Final test (unseen data)", b.final_test), robustBlock("Final test · could it be luck?", b.final_test_robustness),
         `<div class="card"><h3>Variants (validation period)</h3>${Object.entries(b.variants).map(([k, v]) => `
           <div class="row"><div><b>${esc(k)}</b><div class="small muted">${v.validation.closed} trades</div></div>
           <div class="r">${pct(v.validation.win_rate)}<div class="small muted">${v.validation.expectancy_r === null ? "—" : num(v.validation.expectancy_r) + "R"}</div></div></div>`).join("")}</div>`);
       if (b.walk_forward) {
         parts.push(statBlock("Walk-forward out-of-sample (all folds)", b.walk_forward.combined_out_of_sample),
+          robustBlock("Walk-forward · could it be luck?", b.walk_forward.robustness),
           `<div class="card"><h3>Walk-forward folds</h3><p class="hint">${esc(b.walk_forward.method)}</p>${b.walk_forward.folds.map(f => `
           <div class="row"><div><b>Fold ${f.fold}</b><div class="small muted">${esc(f.chosen || "nothing qualified")}</div></div>
           <div class="r">${f.result.closed} trades<div class="small muted">${f.result.expectancy_r === null ? "—" : num(f.result.expectancy_r) + "R"}</div></div></div>`).join("")}</div>`);
@@ -358,6 +391,8 @@ async function renderResults() {
         <div class="r">${v.validation.expectancy_r === null ? "—" : num(v.validation.expectancy_r) + "R"}<div class="small muted">train ${v.train.expectancy_r === null ? "—" : num(v.train.expectancy_r) + "R"}</div></div></summary>
         <p class="small">${esc(v.rule)}</p>
         ${v.final_test ? `<p class="small"><b>Final test:</b> ${v.final_test.closed} trades, ${pct(v.final_test.win_rate)}, ${num(v.final_test.expectancy_r)}R, range ${ci(v.final_test.expectancy_ci95, "R")}</p>` : ""}
+        ${v.final_test_robustness ? `<p class="small"><b>Verdict:</b> ${esc(v.final_test_robustness.verdict)} – ${esc(v.final_test_robustness.verdict_reason)}</p>` : ""}
+        ${v.train_validation_q == null ? "" : `<p class="small muted">q-value across all ${list.length} combinations (train + validation): ${v.train_validation_q}</p>`}
         </details>`).join("")}</div>`);
     } catch (e) { /* none */ }
     try {

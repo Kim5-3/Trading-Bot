@@ -154,6 +154,22 @@ Results are measured in **R**, multiples of the planned loss including costs. Th
 expectancy (with a 95% range), profit factor, drawdown and losing streaks, broken down by timeframe, session, regime and
 pattern. Fewer than 100 closed signals is too few to judge.
 
+Every result also gets **one plain verdict** (`goldbot/statistics.py`):
+
+| Verdict | Meaning |
+|---|---|
+| Insufficient data | fewer than 30 closed trades |
+| Negative expectancy | the whole 95% range of the average R is below zero |
+| Inconclusive | the 95% range includes zero – could be luck either way |
+| Promising but unconfirmed | 95% range above zero, but under 100 trades or it fails the many-tests correction |
+| Statistically supported positive expectancy | 95% range above zero on 100+ trades (and q < 0.05 when picked from many rules) |
+
+"Could it be luck?" cards add: a **streak-aware 95% range** (block bootstrap – keeps clusters of wins and
+losses together), a **Monte Carlo** of the next 100 trades (usual and bad-case drawdown, losing streak, chance
+of ending below zero; only shown from 30 trades), **Benjamini–Hochberg q-values** when many rules were tested,
+Sharpe/Sortino per trade, recovery factor and a **by-year** table. All with a fixed random seed, so the same
+trades always give the same numbers. None of it predicts the future.
+
 ## Research (backtest, patterns, news) – from the iPhone
 
 *Actions → Research (backtest, patterns, news) → Run workflow* (default: M15 and H1, 100,000 candles each, plus M5
@@ -226,7 +242,7 @@ Forecast/consensus numbers are not published by official sources, so "surprise" 
 python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt
 python -m goldbot --demo          # synthetic prices, app at http://127.0.0.1:8000
 python -m goldbot                 # real data (needs TWELVEDATA_API_KEY in .env)
-python -m pytest                  # 78 tests
+python -m pytest                  # 84 tests
 ```
 `data_source: mt5` also works on Windows with MetaTrader 5 (read-only; it never sends orders).
 
@@ -242,6 +258,7 @@ python -m pytest                  # 78 tests
 | `goldbot/risk.py` | stops, sizing, costs, margin, all NO TRADE rules |
 | `goldbot/events.py` | FOMC/BLS/manual calendar, news windows |
 | `goldbot/evaluator.py`, `performance.py` | outcome rules, statistics with confidence ranges |
+| `goldbot/statistics.py` | verdicts, block bootstrap, Monte Carlo, q-values, by-year |
 | `goldbot/setups.py` | 14 independent strategy setups + gold context (previous day, Asian range, squeeze) |
 | `goldbot/exits.py` | research exit models: fixed, break-even, TP1/2/3 partials, ATR trailing |
 | `goldbot/engine.py` | one run: analyse → record → alert → evaluate → publish JSON |

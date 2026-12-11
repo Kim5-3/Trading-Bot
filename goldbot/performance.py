@@ -12,6 +12,8 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 
+from .statistics import ratios, robustness, verdict
+
 CLOSED = ("WIN", "LOSS", "EXPIRED")
 
 
@@ -69,6 +71,9 @@ def stats(rows: list[dict]) -> dict:
         "max_consecutive_losses": max_streak,
         "pnl": round(sum(float(r.get("pnl") or 0) for r in closed), 2),
         "reliable": n >= 100,
+        **ratios(rs),
+        "verdict": verdict(n, (round(mean - 1.96 * sd / math.sqrt(n), 3), round(mean + 1.96 * sd / math.sqrt(n), 3))
+                           if sd is not None else None)[0],
     }
 
 
@@ -85,6 +90,7 @@ def performance(rows: list[dict]) -> dict:
     charts = lambda r: [c["name"] for c in (r.get("chart_patterns") or []) if c.get("status") == "confirmed"] or ["(none)"]
     return {
         "overall": stats(rows),
+        "robustness": robustness(rows),
         "tradable_only": stats([r for r in rows if r.get("risk_status") == "OK"]),
         "by_timeframe": _group(rows, lambda r: [r.get("timeframe")]),
         "by_direction": _group(rows, lambda r: [r.get("direction")]),
