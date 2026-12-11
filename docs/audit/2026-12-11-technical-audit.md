@@ -85,3 +85,23 @@ data on `gh-pages`. Claims below were checked in the source, not taken from the 
 6. **Forward-test promotion and demotion rules.**
 7. **App upgrade:** dashboard, system health, light/dark mode, journal CSV export and breakdowns.
 8. **Broker validation:** MT5 read-only comparison on Windows; manual checklist on iPhone.
+
+## 8. Progress
+
+**Step 1 – done 11 Dec 2026** (tests: 78 pass)
+
+| Issue | Fix | Code | Test |
+|---|---|---|---|
+| 1 Gap fills | A stop gapped through fills at the candle open (backtest and live) | `exits.py`, `evaluator.py` | `test_gap_through_stop_fills_at_the_open`, `test_live_evaluator_gap_exit_price` |
+| 2 Public account data | Balance, lots and $ fields removed from all published JSON (`publish_account_details: false`) | `engine._private` | `test_public_json_hides_account_details` |
+| 2b Public database | Optional AES-256 encryption of `goldbot.db` and its backups with the `STATE_KEY` secret; the run stops if the key is missing or wrong | `.github/workflows/bot.yml` | Shell round trip tested locally (correct key, wrong key, missing key) |
+| 4 Cost sensitivity | Spread and slippage ×1, 1.5, 2, 3 in the research report and the app | `backtest.compare` (`COST_TEST`) | `test_cost_stress_multiplier_lowers_results` |
+| 5 Data quality | Missing candles in trading hours and price jumps > 3 ATR, shown in banners and More → System | `quality.py`, `markethours.py` | `tests/test_quality.py` |
+| 7 Version and last success | `version`, `last_success_at` in `status.json` | `engine._finish` | `test_status_has_quality_version_and_last_success` |
+
+**H1 cost stress test (train + validation + test, 2020–2026):**
+
+| Costs | Default rules | BUY + no chasing |
+|---|---|---|
+| ×1 | +0.10R | +0.44R |
+| ×3 | +0.03R | +0.32R, range +0.05..+0.58 |

@@ -337,3 +337,33 @@ def test_no_backup_means_plain_error(tmp_path):
     eng.source = _Broken()
     status = eng.run_once(WED)
     assert "HTTP 500" in status["errors"][0] and "data_backup" not in status
+
+
+def test_public_json_hides_account_details(tmp_path):
+    from goldbot.engine import PRIVATE_FIELDS
+    s, src, db, n, eng = make(tmp_path, min_score=1, watch_score=0, require_htf_agreement=False,
+                              account_balance=1_000_000.0)
+    for k in range(3):
+        src.now = WED + timedelta(minutes=15 * k)
+        eng.run_once(src.now)
+    assert db.all_signals(), "need signals to check"
+
+    def keys(o):
+        if isinstance(o, dict):
+            return set(o) | set().union(*(keys(v) for v in o.values()))
+        if isinstance(o, list):
+            return set().union(*(keys(v) for v in o)) if o else set()
+        return set()
+    published = set()
+    for f in ("status.json", "signals.json", "performance.json", "tracking.json"):
+        published |= keys(json.loads((tmp_path / "data" / f).read_text(encoding="utf-8")))
+    assert not (published & PRIVATE_FIELDS), published & PRIVATE_FIELDS
+    assert "1000000" not in (tmp_path / "data" / "status.json").read_text(encoding="utf-8")
+    assert db.all_signals()[0]["lots"] is not None          # still stored privately for Telegram/history
+
+
+def test_public_json_can_include_account_details(tmp_path):
+    s, src, db, n, eng = make(tmp_path, publish_account_details=True)
+    eng.run_once(WED)
+    st = json.loads((tmp_path / "data" / "status.json").read_text(encoding="utf-8"))
+    assert st["account"]["balance"] == s.account_balance and st["account_details_public"] is True

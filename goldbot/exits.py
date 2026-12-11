@@ -6,6 +6,8 @@ Conservative rules (same spirit as evaluator.py):
   remaining position is stopped out (tick order unknown).
 - A stop moved by break-even or trailing only applies from the NEXT candle.
 - Stops and market exits pay slippage; limit targets do not. Commission is charged once.
+- A candle that OPENS beyond the stop (gap after a weekend, news or a data pause) fills at that open,
+  not at the stop price: a stop order becomes a market order once price trades through it.
 - Results are in R = money / planned loss (stop distance + 2x slippage, plus commission), so they are
   directly comparable with risk.net_r.
 """
@@ -62,11 +64,13 @@ def simulate_exit(direction: str, entry: float, sl: float, tp_r: float, model: d
         if t < start:
             continue
         if direction == "BUY":
-            best, worst, last = c.high - entry, c.low - entry, c.close - entry
+            best, worst, last, opn = c.high - entry, c.low - entry, c.close - entry, c.open - entry
         else:
             best, worst, last = entry - (c.low + spread), entry - (c.high + spread), entry - (c.close + spread)
+            opn = entry - (c.open + spread)
         if worst <= stop:                                    # stop first (conservative)
-            banked += remaining * (stop - slippage)
+            fill = min(stop, opn)                            # gapped through the stop -> fill at the open
+            banked += remaining * (fill - slippage)
             remaining, exit_kind, exit_t = 0.0, "sl", t
             break
         while hit_targets < len(targets) and best >= targets[hit_targets]:

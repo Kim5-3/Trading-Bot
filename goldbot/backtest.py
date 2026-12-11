@@ -52,6 +52,7 @@ VARIANTS = {
 }
 ENTRY_DELAY_MINUTES = 5          # alert -> you place the trade in MT5 (GitHub runs can be later; see delay test)
 DELAY_TEST = (0, 5, 15, 30)
+COST_TEST = (1.0, 1.5, 2.0, 3.0)   # spread and slippage multipliers for the cost stress test
 
 
 @dataclass
@@ -105,8 +106,10 @@ def simulate(ind: pd.DataFrame, bars: list[BarAnalysis], tf: str, settings, spec
     s = copy.copy(settings)
     ov = dict(overrides or {})
     model = MODELS[ov.pop("_exit", "fixed")]
+    cost_mult = float(ov.pop("_cost_mult", 1.0))      # cost stress test: spread and slippage x this
     for k, v in ov.items():
         setattr(s, k, v)
+    s.slippage = s.slippage * cost_mult
     delay = ENTRY_DELAY_MINUTES if delay_minutes is None else delay_minutes
     mins = TIMEFRAME_MINUTES[tf]
     ind_ns = _ns(ind)
@@ -145,7 +148,7 @@ def simulate(ind: pd.DataFrame, bars: list[BarAnalysis], tf: str, settings, spec
                 continue  # the live bot would not issue this signal
         bid = float(ind["close"].iloc[i])
         spread_pts = float(ind["spread"].iloc[i]) if "spread" in ind else 0
-        spread = spread_pts * spec.point if spread_pts > 0 else s.assumed_spread
+        spread = (spread_pts * spec.point if spread_pts > 0 else s.assumed_spread) * cost_mult
         atr_v = float(ind["atr"].iloc[i])
         plan = plan_trade(d, bid, bid + spread, atr_v, spec, s, s.account_balance, anchor)
         if plan.status == "INVALID":
@@ -252,6 +255,11 @@ def compare(ind, bars, tf, settings, spec, events=None, fine=None) -> dict:
     for dl in DELAY_TEST:
         rows = simulate(ind, bars, tf, settings, spec, events, VARIANTS[base], fine, delay_minutes=dl)
         delays[f"{dl} min"] = stats([r for r in rows if r["time"] < iso["test"][0]])
+    costs = {}
+    cost_variant = chosen or base
+    for m in COST_TEST:
+        rows = simulate(ind, bars, tf, settings, spec, events, {**VARIANTS[cost_variant], "_cost_mult": m}, fine)
+        costs[f"x{m:g}"] = stats([r for r in rows if r["time"] < iso["test"][0]])
     report = {
         "timeframe": tf, "bars": len(ind), "period": [ind["time"].iloc[0].isoformat(), ind["time"].iloc[-1].isoformat()],
         "split": {k: list(v) for k, v in iso.items()},
@@ -267,6 +275,8 @@ def compare(ind, bars, tf, settings, spec, events=None, fine=None) -> dict:
         "chosen_breakdown": performance(results[chosen]) if chosen else None,
         "walk_forward": walk_forward(results, ind),
         "entry_delay_test": {"variant": base, "period": "train + validation", "results": delays},
+        "cost_test": {"variant": cost_variant, "period": "train + validation",
+                      "method": "spread and slippage multiplied; x1 = the configured costs", "results": costs},
         "warning": ("Multiple-testing: the best of several variants is optimistic. Trust the FINAL TEST and the "
                     "walk-forward out-of-sample numbers, their confidence intervals, and only large samples (>= 100)."),
     }

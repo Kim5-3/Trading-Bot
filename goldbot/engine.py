@@ -7,6 +7,7 @@ in SQLite, so runs are independent and restarts are safe.
 from __future__ import annotations
 
 import json
+import os
 import logging
 import math
 from collections import deque
@@ -24,6 +25,8 @@ from .evaluator import evaluate
 from .indicators import MIN_BARS, add_indicators
 from .notifier import Notifier, format_signal
 from .performance import performance, stats
+from . import quality
+from .markethours import market_state  # noqa: F401  (re-exported for callers and tests)
 from .risk import (NO_TRADE_COUNT, NO_TRADE_DAILY, NO_TRADE_EVENT, NO_TRADE_RISK, NO_TRADE_STREAK, OK, entry_check, net_r,
                    plan_trade, time_block)
 from .setups import SETUPS, add_context, no_chasing_buy
@@ -32,6 +35,8 @@ from .signals import analyze, htf_trend, quality_filters
 log = logging.getLogger(__name__)
 
 
+
+APP_VERSION = "2026.12.11"   # bump when the published data format or app behaviour changes
 
 # Backtest reference for the forward test (final unseen test, Aug 2025 - Dec 2026). Used only to compare.
 TRACK_REFERENCE = {"Volatility squeeze breakout": 0.19, "Six-vote BUY (no chasing)": 0.26}
@@ -78,18 +83,6 @@ class MemoryLog(logging.Handler):
                            "level": record.levelname, "msg": record.getMessage()})
 
 
-def market_state(now: datetime) -> str:
-    """Spot-gold hours in New York time (daylight saving handled): closed Fri 17:00 -> Sun 18:00,
-    daily break 17:00-18:00."""
-    et = pd.Timestamp(now).tz_convert("America/New_York")
-    wd, h = et.weekday(), et.hour
-    if (wd == 4 and h >= 17) or wd == 5 or (wd == 6 and h < 18):
-        return "closed"
-    if h == 17:
-        return "break"
-    return "open"
-
-
 def _json_default(o):
     if isinstance(o, (np.integer,)):
         return int(o)
@@ -105,6 +98,21 @@ def write_json(path: Path, data) -> None:
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, default=_json_default, allow_nan=False, indent=1), encoding="utf-8")
     tmp.replace(path)
+
+
+# Fields that reveal the account balance (directly or as balance x risk%). The GitHub Pages site is public, so
+# they are removed from published JSON unless publish_account_details is true. Telegram (private) keeps them.
+PRIVATE_FIELDS = frozenset({"balance", "account_balance", "risk_amount", "lots", "potential_loss",
+                            "potential_profit", "min_lot_risk", "min_lot_margin", "pnl"})
+
+
+def _private(o):
+    """Copy of `o` without PRIVATE_FIELDS at any depth."""
+    if isinstance(o, dict):
+        return {k: _private(v) for k, v in o.items() if k not in PRIVATE_FIELDS}
+    if isinstance(o, list):
+        return [_private(v) for v in o]
+    return o
 
 
 def _clean(o):
@@ -258,6 +266,10 @@ class Engine:
         self._active_signals(status, tick, stale, now)
         self._evaluate_tracked(eval_df, get, now)
         status["requests_used"] = getattr(source, "requests_made", None)
+        status["data_quality"] = {tf: quality.check(df, tf, now) for tf, df in candles.items()}
+        status["data_warnings"] = [w for q in status["data_quality"].values() for w in q["warnings"]]
+        for w in status["data_warnings"]:
+            log.warning("Data quality: %s", w)
 
     def _active_signals(self, status, tick, stale, now):
         """For each open, tradable signal: is it still sensible to enter at the current price?"""
@@ -505,15 +517,21 @@ class Engine:
             "max_consecutive_losses", "signal_expiry_candles", "max_signal_delay_minutes",
             "event_block_before_minutes", "event_block_after_minutes", "eval_timeframe")}
         status["telegram"] = self.notifier.enabled
+        status["version"] = APP_VERSION + "+" + (os.environ.get("GITHUB_SHA") or "local")[:7]
+        if not status["errors"] and status["market"]["state"] not in ("error", "stale"):
+            self.db.put("last_success", now.isoformat(timespec="seconds"))
+        status["last_success_at"] = self.db.get("last_success")
         self._daily_summary(now, rows)
         self._weekly_report(now, rows)
         self._backup(now)
         d = self.data_dir
-        write_json(d / "status.json", _clean(status))
-        write_json(d / "signals.json", _clean(rows[-300:][::-1]))
-        write_json(d / "performance.json", _clean(performance(rows)))
+        pub = (lambda x: x) if s.publish_account_details else _private
+        status["account_details_public"] = bool(s.publish_account_details)
+        write_json(d / "status.json", _clean(pub(status)))
+        write_json(d / "signals.json", _clean(pub(rows[-300:][::-1])))
+        write_json(d / "performance.json", _clean(pub(performance(rows))))
         tracked = self.db.tracked()
-        write_json(d / "tracking.json", _clean({
+        write_json(d / "tracking.json", _clean(pub({
             "note": ("Forward test: research candidates recorded live on NEW data, without alerts. Not trade "
                      "signals. Judge only after 100+ closed trades."),
             "setups": {name: {"timeframes": s.track_timeframes, "htf_filter": s.track_require_htf,
@@ -528,7 +546,7 @@ class Engine:
                 "Six-vote BUY (no chasing)": (
                 "H1 2020-2026: +0.44R per trade, win rate 53%, 95% range +0.16 to +0.72, 92 trades; final test Aug 2025 - "
                 "Dec 2026 +0.26R (17 trades). Chosen after comparing 34 results, so likely optimistic - not proven")},
-            "trades": tracked[-200:][::-1]}))
+            "trades": tracked[-200:][::-1]})))
         if self.memlog:
             write_json(d / "log.json", list(self.memlog.lines)[::-1])
 

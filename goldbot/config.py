@@ -21,6 +21,7 @@ class Settings:
     # ---- market data
     symbol: str = "XAU/USD"
     data_source: str = "twelvedata"     # "twelvedata" (free key), "mt5" (Windows only) or "demo"
+    publish_account_details: bool = False   # False = balance, lots and $ amounts stay out of the public site data
     backup_source: str = "itick"        # used only if Twelve Data fails and ITICK_API_KEY is set; "none" = off
     backup_max_price_gap_pct: float = 3.0   # reject backup prices this far from the last good price
     timeframes: list[str] = field(default_factory=lambda: ["M15", "H1"])

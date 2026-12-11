@@ -70,6 +70,13 @@ The iTick dashboard shows an **expiry date** for the free plan: press *Renew* be
 (the bot keeps running on Twelve Data; the error says the iTick key was rejected). Tested Dec 2026: free plan
 uses `api-free.itick.org`, returns at most 500 candles per request, prices matched Twelve Data within about $1.
 
+**10. Privacy (recommended).** The app site is public. By default the published data leaves out your balance,
+lot sizes and $ amounts (`publish_account_details: false`); they stay in Telegram and the phone calculator.
+The bot's database (signal history) is also stored on the site. To encrypt it, add a secret **`STATE_KEY`**
+(any long random text, e.g. from a password manager) under *Settings → Secrets and variables → Actions*.
+Keep a copy: if the key is lost or changed, the run stops instead of silently starting an empty history
+(delete `data/goldbot.db.enc` on the gh-pages branch to start fresh on purpose).
+
 ## Daily use
 
 - **Signal tab:** the current verdict per timeframe (**H1** by default; M15 was switched off after research showed it
@@ -219,7 +226,7 @@ Forecast/consensus numbers are not published by official sources, so "surprise" 
 python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt
 python -m goldbot --demo          # synthetic prices, app at http://127.0.0.1:8000
 python -m goldbot                 # real data (needs TWELVEDATA_API_KEY in .env)
-python -m pytest                  # 69 tests
+python -m pytest                  # 78 tests
 ```
 `data_source: mt5` also works on Windows with MetaTrader 5 (read-only; it never sends orders).
 
@@ -242,6 +249,15 @@ python -m pytest                  # 69 tests
 | `goldbot/cloud.py`, `main.py` | GitHub run / local preview |
 | `web/` | the iPhone app (static; reads `data/*.json`) |
 | `.github/workflows/` | the 15-minute bot and the research button |
+
+## Data checks and cost stress test
+
+Every run checks the candles it used: candles missing inside trading hours (weekend and the daily
+17:00–18:00 New York break are expected) and price jumps of more than 3 ATR between continuous candles.
+Problems show as a yellow banner; per-timeframe counts, the version and the last successful run are in *More → System*.
+A stop that is gapped through (weekend, news) is recorded at the gap price, not the stop price, in both the
+backtest and live tracking. The research adds a **cost stress test**: the same rules with spread and slippage
+×1.5, ×2 and ×3 (Results → "If costs are higher").
 
 ## Limits (please read)
 

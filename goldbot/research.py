@@ -145,6 +145,8 @@ def cmd_compare(s, spec, tf):
     print(f"  WF combined out-of-sample: n={c['closed']} E={c['expectancy_r']} CI={c['expectancy_ci95']} p={c['p_value']}")
     for k, v in report["entry_delay_test"]["results"].items():
         print(f"  delay {k:7s} n={v['closed']} E={v['expectancy_r']} WR={v['win_rate']}%")
+    for k, v in report["cost_test"]["results"].items():
+        print(f"  costs {k:5s} n={v['closed']} E={v['expectancy_r']} WR={v['win_rate']}%")
     return report
 
 

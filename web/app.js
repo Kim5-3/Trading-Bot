@@ -69,6 +69,7 @@ function banners() {
   if (e.blocking) out.push(`<div class="banner warn">📅 <b>${esc(e.blocking.name)}</b> at ${esc(when(e.blocking.time))} – new signals paused (${e.window.before} min before → ${e.window.after} min after).</div>`);
   else if (e.warning) out.push(`<div class="banner warn">📅 <b>${esc(e.warning.name)}</b> soon: ${esc(when(e.warning.time))}</div>`);
   (s.errors || []).forEach((x) => out.push(`<div class="banner bad">${esc(x)}</div>`));
+  (s.data_warnings || []).forEach((x) => out.push(`<div class="banner warn">Data check: ${esc(x)}</div>`));
   if (s.data_backup) out.push(`<div class="banner warn">${esc(s.data_backup)} Prices may differ slightly from usual.</div>`);
   if (s.market && s.market.state === "stale") out.push(`<div class="banner warn">${esc(s.market.message)} – no new signals until data is live.</div>`);
   const age = (Date.now() - new Date(s.updated_at)) / 60000;
@@ -135,10 +136,11 @@ function renderSignal() {
         ${kv("Entry", num(p.entry), cls)}${kv("Reward : risk", `1:${p.reward_risk} (net 1:${p.net_reward_risk})`)}
         ${kv("Stop loss", num(p.sl), "sell")}${kv("Take profit", num(p.tp), "buy")}
         ${kv("Stop based on", p.sl_basis)}${kv("Stop distance", "$" + num(p.sl_distance))}
-        ${kv("Lot size", ok ? p.lots : "—")}${kv("Allowed risk", money(p.risk_amount))}
-        ${kv("Potential loss", ok ? money(p.potential_loss) : "—")}${kv("Potential profit", ok ? money(p.potential_profit) : "—")}
+        ${p.lots !== undefined ? kv("Lot size", ok ? p.lots : "—") + kv("Allowed risk", money(p.risk_amount)) +
+          kv("Potential loss", ok ? money(p.potential_loss) : "—") + kv("Potential profit", ok ? money(p.potential_profit) : "—") : ""}
       </div>
-      ${p.status === "NO_TRADE_RISK_LIMIT" ? `<p class="hint">Your broker's smallest lot (0.01) would lose ${money(p.min_lot_risk)} at this stop – more than your ${money(p.risk_amount)} limit. Recorded for statistics only.</p>` : ""}
+      ${p.lots === undefined ? `<p class="hint">Lot size and $ amounts are kept off the public site – they are in your Telegram alert, or use the calculator below.</p>` : ""}
+      ${p.status === "NO_TRADE_RISK_LIMIT" ? `<p class="hint">At this stop, your broker's smallest lot (0.01) would lose more than your risk limit${p.min_lot_risk !== undefined ? ` (${money(p.min_lot_risk)} vs ${money(p.risk_amount)})` : ""}. Recorded for statistics only.</p>` : ""}
       ${p.status === "NO_TRADE_MARGIN" ? `<p class="hint">Margin for this size would be more than allowed for your balance.</p>` : ""}
       ${a.invalidation && a.invalidation.length ? `<p class="hint"><b>Invalid if:</b> ${a.invalidation.map(esc).join(" · ")}</p>` : ""}
       <p class="hint">Costs included: spread ~${num(p.spread)}, slippage ${num(p.slippage)}, commission ${money(p.commission_per_lot)}/lot. Real losses can exceed this in fast markets.</p>
@@ -257,7 +259,7 @@ async function renderHistory() {
         <div><span class="pill ${esc(r.direction)}">${esc(r.direction)}</span> <b>${esc(r.timeframe)}</b> · ${r.score}/6 · <span class="muted">#${esc(r.id)}</span>
           <div class="small muted">${esc(when(r.created_at))}</div>
           <div class="small">E ${num(r.entry)} · SL ${num(r.sl)} · TP ${num(r.tp)}</div>
-          ${r.risk_status !== "OK" ? `<div class="small bad-text">${esc(r.risk_status.replaceAll("_", " "))}</div>` : `<div class="small muted">${r.lots} lots · risk ${money(r.potential_loss)}</div>`}
+          ${r.risk_status !== "OK" ? `<div class="small bad-text">${esc(r.risk_status.replaceAll("_", " "))}</div>` : (r.lots !== undefined ? `<div class="small muted">${r.lots} lots · risk ${money(r.potential_loss)}</div>` : "")}
           ${r.invalidated_at ? `<div class="small warn-text">Invalidated: ${esc(r.invalidated_reason)}</div>` : ""}
         </div>
         <div class="r"><span class="pill ${esc(r.outcome)}">${esc(r.outcome)}</span>
@@ -337,6 +339,11 @@ async function renderResults() {
           <div class="row"><div><b>${esc(k)} after the alert</b><div class="small muted">${s.closed} trades</div></div>
           <div class="r">${pct(s.win_rate)}<div class="small muted">${s.expectancy_r === null ? "—" : num(s.expectancy_r) + "R"}</div></div></div>`).join("")}</div>`);
       }
+      if (b.cost_test) {
+        parts.push(`<div class="card"><h3>If costs are higher</h3><p class="hint">${esc(b.cost_test.variant)}, ${esc(b.cost_test.period)}. ${esc(b.cost_test.method)}.</p>${Object.entries(b.cost_test.results).map(([k, s]) => `
+          <div class="row"><div><b>Spread & slippage ${esc(k)}</b><div class="small muted">${s.closed} trades</div></div>
+          <div class="r">${pct(s.win_rate)}<div class="small muted">${s.expectancy_r === null ? "—" : num(s.expectancy_r) + "R"}</div></div></div>`).join("")}</div>`);
+      }
     } catch (e) { /* no backtest for this timeframe yet */ }
     try {
       const st = await load(`strategies_${tf}.json`);
@@ -395,7 +402,8 @@ async function renderMore() {
   try { logs = await load("log.json"); } catch (e) { /* none */ }
   $("more").innerHTML = `
     <div class="card"><h3>Risk settings</h3><div class="grid">
-      ${kv("Balance", money(s.account_balance))}${kv("Risk per trade", s.risk_percent + "% = " + money(acc.risk_amount))}
+      ${s.account_balance !== undefined ? kv("Balance", money(s.account_balance)) + kv("Risk per trade", s.risk_percent + "% = " + money(acc.risk_amount))
+        : kv("Balance", "Private (not published)") + kv("Risk per trade", s.risk_percent + "%")}
       ${kv("Reward : risk", "1:" + s.reward_risk)}${kv("Stop", `structure, ${s.sl_min_atr}–${s.sl_max_atr}× ATR`)}
       ${kv("Daily loss limit", s.daily_max_loss_percent + "%")}${kv("Max signals / day", s.max_signals_per_day)}
       ${kv("Pause after losses", s.max_consecutive_losses + " in a row")}${kv("Leverage (margin check)", "1:" + s.leverage)}
@@ -404,6 +412,9 @@ async function renderMore() {
     <div class="card"><h3>System</h3><div class="grid">
       ${kv("Last run", when(status.updated_at))}${kv("Data source", status.data_source)}
       ${kv("Telegram alerts", status.telegram ? "On" : "Off")}${kv("API requests last run", status.requests_used ?? "—")}
+      ${kv("Last successful run", when(status.last_success_at))}${kv("Version", status.version || "—")}
+      ${Object.entries(status.data_quality || {}).map(([tf, q]) => kv(`Data ${tf}`,
+        `${q.candles} candles · ${q.missing_recent ?? 0} missing · ${(q.jumps || []).length} jumps`, (q.warnings || []).length ? "warn-text" : "")).join("")}
     </div></div>
     <div class="card"><h3>System log (last run)</h3><div class="log">${logs.length ? logs.map((l) => `<div class="${l.level === "ERROR" ? "bad-text" : l.level === "WARNING" ? "warn-text" : ""}">${esc(l.time.slice(11, 19))} ${esc(l.msg)}</div>`).join("") : "No log yet."}</div></div>
     <div class="card"><h3>About</h3><p class="small">Signals-only analysis of gold (XAU/USD). Nothing here can place trades. No system is 100% accurate and losses can exceed planned risk because of gaps and slippage.</p></div>`;
