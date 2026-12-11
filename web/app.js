@@ -143,7 +143,16 @@ function renderSignal() {
       <p class="hint">Costs included: spread ~${num(p.spread)}, slippage ${num(p.slippage)}, commission ${money(p.commission_per_lot)}/lot. Real losses can exceed this in fast markets.</p>
       ${p.loss_per_lot > 0 ? calcHtml() : ""}`;
     if (p.loss_per_lot > 0) bindCalc(p);
-  } else $("plan-card").classList.add("hidden");
+  } else {
+    // No setup now: say where the entry and stop loss will appear, so an empty screen is not confusing.
+    $("plan-card").classList.remove("hidden");
+    $("plan-card").innerHTML = `
+      <h3>Entry, stop & target</h3>
+      <p class="small">No signal right now – nothing to enter. When a 5/6 setup appears, this card shows the
+      <b>entry</b>, <b>stop loss</b>, <b>take profit</b> and lot size, and Telegram sends the same at once.</p>
+      <p class="hint">Signals need 5 of 6 votes with the ${esc(a.htf || "higher")} trend agreeing – about 1–2 a week,
+      none in choppy weeks. Past signals with their levels are in the History tab.</p>`;
+  }
 
   const st = a.structure || {};
   const reasons = a.direction === "SELL" ? a.bear_reasons : a.bull_reasons;
