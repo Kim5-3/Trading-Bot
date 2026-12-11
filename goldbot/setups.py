@@ -199,6 +199,24 @@ def asian_range_breakout(a, r):
     return None
 
 
+CANDIDATE_MAX_EXTENSION_ATR = 1.5   # research 11 Dec 2026 (docs/research/2026-12-11-h1-buy-vs-sell.md)
+
+
+def no_chasing_buy(a) -> bool:
+    """The live six-vote BUY (score >= 5) while price is still within 1.5 ATR of EMA20."""
+    atr, ema20 = a.indicators.get("atr"), a.indicators.get("ema20")
+    if a.direction != "BUY" or a.bull_score < 5 or not atr or ema20 is None:
+        return False
+    return abs(a.close - ema20) / atr <= CANDIDATE_MAX_EXTENSION_ATR
+
+
+def six_vote_buy_no_chasing(a, r):
+    """Research candidate: six-vote BUY at score >= 5, only within 1.5 ATR of EMA20 (no SELLs)."""
+    if no_chasing_buy(a):
+        return "BUY", a.stop_anchor
+    return None
+
+
 SETUPS = {
     "EMA trend pullback": ema_pullback,
     "Breakout and retest": breakout_retest,
@@ -214,4 +232,5 @@ SETUPS = {
     "Range fade": range_fade,
     "Previous-day high/low sweep": pdh_pdl_sweep,
     "Asian range breakout (London)": asian_range_breakout,
+    "Six-vote BUY (no chasing)": six_vote_buy_no_chasing,
 }

@@ -38,7 +38,7 @@ require_trend_vote: false      # true = EMA20 > EMA50 > EMA200 trend must agree
 
 # Forward test: research candidates recorded live WITHOUT alerts (Results tab -> Forward test).
 # Not trade signals. Judge only after 100+ closed trades.
-track_setups: [Volatility squeeze breakout]
+track_setups: [Volatility squeeze breakout, Six-vote BUY (no chasing)]
 track_timeframes: [H1]
 track_require_htf: true
 

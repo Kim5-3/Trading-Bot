@@ -54,6 +54,9 @@ def format_signal(symbol: str, analysis: dict, plan: dict, final_action: str, si
         lines.append(plan["status_text"])
         if plan["status"] == "NO_TRADE_RISK_LIMIT":
             lines.append(f"Smallest lot would risk ${plan['min_lot_risk']:.2f} (limit ${plan['risk_amount']:.2f})")
+    if plan.get("candidate"):
+        lines.append("⭐ Matches the best research candidate (BUY + no chasing): +0.44R per trade in 2020-2026 "
+                     "research, not proven yet")
     reasons = analysis["bull_reasons"] if d == "BUY" else analysis["bear_reasons"]
     lines += ["", *[f"• {r}" for r in reasons]]
     if analysis.get("invalidation"):

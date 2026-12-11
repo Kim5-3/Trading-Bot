@@ -195,6 +195,12 @@ the backtest, or losing), and the Sunday Telegram report repeats it. After 100 o
 95% range is still above zero, it can be considered for real signals. Settings: `track_setups`,
 `track_timeframes`, `track_require_htf`.
 
+A second candidate is tracked the same way since 11 Dec 2026: **Six-vote BUY (no chasing)**, i.e. the live
+5/6 BUY only while price is within 1.5 ATR of EMA20, no SELLs. On H1 2020–2026 it made +0.44R per trade
+(53% win, 92 trades) while the SELL side of the same rules lost, but it was chosen after comparing 34 results, so it
+is likely optimistic (`docs/research/2026-12-11-h1-buy-vs-sell.md`). Live signals that match it carry a
+**⭐ label** in Telegram and the app; nothing else about the signals changes.
+
 **Scalping (M5) was tested and rejected** (Dec 2026, 18 months of M5 data): the six-vote strategy lost
 −0.17R per trade on unseen data (95% range −0.34 to −0.005), and all 14 setups lost money in training.
 Costs are about 8% of an M5 stop versus 2% on H1. See `docs/research/2026-12-07-m5-scalping.md`.
@@ -213,7 +219,7 @@ Forecast/consensus numbers are not published by official sources, so "surprise" 
 python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt
 python -m goldbot --demo          # synthetic prices, app at http://127.0.0.1:8000
 python -m goldbot                 # real data (needs TWELVEDATA_API_KEY in .env)
-python -m pytest                  # 67 tests
+python -m pytest                  # 69 tests
 ```
 `data_source: mt5` also works on Windows with MetaTrader 5 (read-only; it never sends orders).
 

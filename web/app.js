@@ -129,6 +129,7 @@ function renderSignal() {
       <h3>Entry, stop & target · ${esc(p.direction)}</h3>
       <div class="status ${ok ? "ok" : "no"}">${esc(p.status_text)}</div>
       ${!t.fresh && t.active_signal ? `<p class="hint warn-text">This plan is recalculated at the latest price. The bot's actual signal is #${esc(t.active_signal.id)} above – use its entry, stop and target.</p>` : ""}
+      ${p.candidate ? `<p class="hint good-text">⭐ Matches the best research candidate (BUY + no chasing): +0.44R per trade in 2020–2026 research, not proven yet. Tracked live in Results → Forward test.</p>` : ""}
       ${p.entry_limit ? `<p class="hint">Don't enter ${p.direction === "BUY" ? "above" : "below"} <b>${num(p.entry_limit)}</b> – after that the trade is too late.</p>` : ""}
       <div class="grid">
         ${kv("Entry", num(p.entry), cls)}${kv("Reward : risk", `1:${p.reward_risk} (net 1:${p.net_reward_risk})`)}

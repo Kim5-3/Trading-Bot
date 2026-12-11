@@ -222,3 +222,9 @@ def test_entry_check_cases():
     sell = entry_check("SELL", 2000, 2010, 1980, 1996.0, 1996.3, 0.3)
     assert sell["entry_limit"] == 1997 and not sell["ok"] and "below" in sell["verdict"]
     assert entry_check("SELL", 2000, 2010, 1980, 1998.5, 1998.8, 0.3)["ok"]
+
+
+def test_repository_config_yaml_loads():
+    from goldbot.config import load_settings
+    s = load_settings()           # the real config.yaml must always validate, or the live bot stops
+    assert s.track_setups and s.timeframes

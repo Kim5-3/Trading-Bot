@@ -55,7 +55,7 @@ class Settings:
     require_trend_vote: bool = False    # the EMA20>50>200 trend vote must be one of the votes
 
     # ---- forward test: setups tracked live WITHOUT alerts, to check research candidates on new data
-    track_setups: list[str] = field(default_factory=lambda: ["Volatility squeeze breakout"])
+    track_setups: list[str] = field(default_factory=lambda: ["Volatility squeeze breakout", "Six-vote BUY (no chasing)"])
     track_timeframes: list[str] = field(default_factory=lambda: ["H1"])
     track_require_htf: bool = True      # same as the researched candidate (HTF filter on)
 

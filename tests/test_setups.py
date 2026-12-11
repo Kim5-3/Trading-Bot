@@ -48,3 +48,28 @@ def test_every_setup_runs_and_returns_valid_output():
             checked += 1
             hits += hit is not None
     assert checked > 1000 and hits > 0
+
+
+def test_candidate_buy_no_chasing():
+    from types import SimpleNamespace
+
+    from goldbot.notifier import format_signal
+    from goldbot.setups import SETUPS, no_chasing_buy, six_vote_buy_no_chasing
+
+    def a(direction="BUY", bull=5, close=2010.0, ema20=2000.0, atr=10.0):
+        return SimpleNamespace(direction=direction, bull_score=bull, close=close, stop_anchor=1990.0,
+                               indicators={"atr": atr, "ema20": ema20})
+    assert no_chasing_buy(a())                                   # 1.0 ATR from EMA20
+    assert no_chasing_buy(a(close=2015.0))                       # exactly 1.5 ATR
+    assert not no_chasing_buy(a(close=2016.0))                   # chasing
+    assert not no_chasing_buy(a(bull=4))                         # score too low
+    assert not no_chasing_buy(a(direction="SELL"))               # BUY only
+    assert six_vote_buy_no_chasing(a(), {}) == ("BUY", 1990.0)
+    assert SETUPS["Six-vote BUY (no chasing)"] is six_vote_buy_no_chasing
+    analysis = {"timeframe": "H1", "score": 5, "htf": "H4", "htf_trend": "bullish", "bull_reasons": ["x"],
+                "bear_reasons": [], "invalidation": []}
+    plan = {"direction": "BUY", "entry": 2010.0, "sl": 1990.0, "tp": 2050.0, "sl_basis": "structure",
+            "reward_risk": 2, "net_reward_risk": 1.9, "status": "OK", "lots": 0.01, "potential_loss": 20.2,
+            "potential_profit": 39.9, "entry_limit": 2016.0}
+    assert "⭐" not in format_signal("XAU/USD", analysis, plan, "BUY", None)
+    assert "⭐ Matches the best research candidate" in format_signal("XAU/USD", analysis, {**plan, "candidate": True}, "BUY", None)

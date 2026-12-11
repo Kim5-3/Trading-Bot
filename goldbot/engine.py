@@ -26,7 +26,7 @@ from .notifier import Notifier, format_signal
 from .performance import performance, stats
 from .risk import (NO_TRADE_COUNT, NO_TRADE_DAILY, NO_TRADE_EVENT, NO_TRADE_RISK, NO_TRADE_STREAK, OK, entry_check, net_r,
                    plan_trade, time_block)
-from .setups import SETUPS, add_context
+from .setups import SETUPS, add_context, no_chasing_buy
 from .signals import analyze, htf_trend, quality_filters
 
 log = logging.getLogger(__name__)
@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 
 
 # Backtest reference for the forward test (final unseen test, Aug 2025 - Dec 2026). Used only to compare.
-TRACK_REFERENCE = {"Volatility squeeze breakout": 0.19}
+TRACK_REFERENCE = {"Volatility squeeze breakout": 0.19, "Six-vote BUY (no chasing)": 0.26}
 TRACK_TARGET = 100   # closed trades before judging
 
 
@@ -334,6 +334,7 @@ class Engine:
             p = plan_trade(a.action, tick.bid, tick.ask, a.indicators["atr"], spec, s, balance,
                            a.stop_anchor, block if not stale else None)
             plan = p.to_dict()
+            plan["candidate"] = no_chasing_buy(a)  # matches the best research candidate (label only)
             # Invalidation must match the stop actually used (structure level only if the stop is built on it)
             other = "bearish" if a.action == "BUY" else "bullish"
             a.invalidation = [f"Stop loss {p.sl:.2f} is hit"]
@@ -433,8 +434,8 @@ class Engine:
         htf = HIGHER_TF[tf]
         a = analyze(ind, tf, add_indicators(closed_only(get(htf), htf, now)), htf, require_htf=False,
                     abnormal_range_atr=s.abnormal_range_atr)
-        if any("Abnormal" in b for b in a.blockers) or risk_ev.blocking:
-            return
+        if any("Abnormal" in b for b in a.blockers) or risk_ev.blocking or time_block(now, s):
+            return  # same exclusions as the research: abnormal candle, news window, weekend/rollover
         row = add_context(ind, tf).iloc[-1].to_dict()
         for name in s.track_setups:
             hit = SETUPS[name](a, row)
@@ -523,7 +524,10 @@ class Engine:
                        for name in s.track_setups},
             "backtest_reference": {"Volatility squeeze breakout": (
                 "H1 with HTF filter, final test Aug 2025 - Dec 2026 (unseen): +0.19R per trade, win rate 44%, 95% range -0.09 to +0.48, "
-                "91 trades - not statistically proven")},
+                "91 trades - not statistically proven"),
+                "Six-vote BUY (no chasing)": (
+                "H1 2020-2026: +0.44R per trade, win rate 53%, 95% range +0.16 to +0.72, 92 trades; final test Aug 2025 - "
+                "Dec 2026 +0.26R (17 trades). Chosen after comparing 34 results, so likely optimistic - not proven")},
             "trades": tracked[-200:][::-1]}))
         if self.memlog:
             write_json(d / "log.json", list(self.memlog.lines)[::-1])
