@@ -1,0 +1,64 @@
+{
+ "updated_at": "2026-12-12T14:15:37+00:00",
+ "symbol": "XAU/USD",
+ "data_source": "twelvedata",
+ "primary_timeframe": "H1",
+ "mode": "signals-only",
+ "errors": [],
+ "timeframes": {},
+ "events": {
+  "blocking": null,
+  "warning": null,
+  "upcoming": [
+   {
+    "time": "2026-12-15T13:30:00+00:00",
+    "name": "PPI producer prices (BLS)",
+    "impact": "high",
+    "source": "events.yaml"
+   }
+  ],
+  "sources": [
+   "FOMC: 56 meetings from federalreserve.gov",
+   "BLS calendar blocked/unavailable (HTTP Error 403: Forbidden); add CPI/NFP dates to events.yaml"
+  ],
+  "window": {
+   "before": 30,
+   "after": 30
+  }
+ },
+ "market": {
+  "state": "closed",
+  "message": "Market closed (weekend) \u2013 no data requests until it reopens"
+ },
+ "latest_signal": null,
+ "settings": {
+  "timeframes": [
+   "H1"
+  ],
+  "min_score": 5,
+  "watch_score": 4,
+  "require_htf_agreement": true,
+  "risk_percent": 0.5,
+  "reward_risk": 2.0,
+  "sl_atr_multiplier": 1.5,
+  "sl_min_atr": 1.0,
+  "sl_max_atr": 3.0,
+  "assumed_spread": 0.25,
+  "slippage": 0.1,
+  "commission_per_lot": 0.0,
+  "leverage": 100,
+  "max_margin_fraction": 0.5,
+  "daily_max_loss_percent": 2.0,
+  "max_signals_per_day": 6,
+  "max_consecutive_losses": 4,
+  "signal_expiry_candles": 48,
+  "max_signal_delay_minutes": 20,
+  "event_block_before_minutes": 30,
+  "event_block_after_minutes": 30,
+  "eval_timeframe": "M5"
+ },
+ "telegram": true,
+ "version": "2026.12.11+367848d",
+ "last_success_at": "2026-12-12T14:15:37+00:00",
+ "account_details_public": false
+}

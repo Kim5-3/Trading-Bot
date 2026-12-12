@@ -1,0 +1,193 @@
+{
+ "note": "Forward test: research candidates recorded live on NEW data, without alerts. Not trade signals. Judge only after 100+ closed trades.",
+ "setups": {
+  "Volatility squeeze breakout": {
+   "timeframes": [
+    "H1"
+   ],
+   "htf_filter": true,
+   "rule": "Volatility contraction (BB inside Keltner) just released, candle closes outside the Bollinger Band.",
+   "stats": {
+    "signals": 3,
+    "open": 0,
+    "closed": 3,
+    "wins": 0,
+    "losses": 3,
+    "expired": 0,
+    "win_rate": 0.0,
+    "win_rate_ci95": [
+     0.0,
+     56.2
+    ],
+    "avg_win_r": null,
+    "avg_loss_r": -1.0,
+    "profit_factor": 0.0,
+    "expectancy_r": -1.0,
+    "expectancy_ci95": [
+     -1.0,
+     -1.0
+    ],
+    "p_value": null,
+    "avg_hold_minutes": null,
+    "total_r": -3.0,
+    "max_drawdown_r": 3.0,
+    "max_consecutive_losses": 3,
+    "reliable": false,
+    "sharpe_per_trade": null,
+    "sortino_per_trade": -1.0,
+    "recovery_factor": -1.0,
+    "verdict": "Insufficient data"
+   },
+   "robustness": {
+    "closed": 3,
+    "expectancy_block_ci95": [
+     -1.0,
+     -1.0
+    ],
+    "q_value": null,
+    "verdict": "Insufficient data",
+    "verdict_reason": "3 closed trades - at least 30 are needed before judging anything",
+    "sharpe_per_trade": null,
+    "sortino_per_trade": -1.0,
+    "recovery_factor": -1.0,
+    "monte_carlo": null,
+    "by_year": {
+     "2026": {
+      "closed": 3,
+      "total_r": -3.0,
+      "expectancy_r": -1.0,
+      "win_rate": 0.0
+     }
+    }
+   },
+   "target": 100,
+   "reference_r": 0.19,
+   "verdict": "too early to judge (3/100 closed)"
+  },
+  "Six-vote BUY (no chasing)": {
+   "timeframes": [
+    "H1"
+   ],
+   "htf_filter": true,
+   "rule": "Research candidate: six-vote BUY at score >= 5, only within 1.5 ATR of EMA20 (no SELLs).",
+   "stats": {
+    "signals": 0,
+    "open": 0,
+    "closed": 0,
+    "wins": 0,
+    "losses": 0,
+    "expired": 0,
+    "win_rate": null,
+    "win_rate_ci95": null,
+    "avg_win_r": null,
+    "avg_loss_r": null,
+    "profit_factor": null,
+    "expectancy_r": null,
+    "expectancy_ci95": null,
+    "p_value": null,
+    "avg_hold_minutes": null,
+    "total_r": 0,
+    "max_drawdown_r": 0.0,
+    "max_consecutive_losses": 0,
+    "reliable": false,
+    "sharpe_per_trade": null,
+    "sortino_per_trade": null,
+    "recovery_factor": null,
+    "verdict": "Insufficient data"
+   },
+   "robustness": {
+    "closed": 0,
+    "expectancy_block_ci95": null,
+    "q_value": null,
+    "verdict": "Insufficient data",
+    "verdict_reason": "0 closed trades - at least 30 are needed before judging anything",
+    "sharpe_per_trade": null,
+    "sortino_per_trade": null,
+    "recovery_factor": null,
+    "monte_carlo": null,
+    "by_year": {}
+   },
+   "target": 100,
+   "reference_r": 0.26,
+   "verdict": "too early to judge (0/100 closed)"
+  }
+ },
+ "backtest_reference": {
+  "Volatility squeeze breakout": "H1 with HTF filter, final test Aug 2025 - Dec 2026 (unseen): +0.19R per trade, win rate 44%, 95% range -0.09 to +0.48, 91 trades - not statistically proven",
+  "Six-vote BUY (no chasing)": "H1 2020-2026: +0.44R per trade, win rate 53%, 95% range +0.16 to +0.72, 92 trades; final test Aug 2025 - Dec 2026 +0.26R (17 trades). Chosen after comparing 34 results, so likely optimistic - not proven"
+ },
+ "trades": [
+  {
+   "id": 3,
+   "setup": "Volatility squeeze breakout",
+   "created_at": "2026-12-09T15:00:57+00:00",
+   "timeframe": "H1",
+   "candle_time": "2026-12-09T14:00:00+00:00",
+   "direction": "BUY",
+   "htf_trend": "sideways",
+   "regime": "ranging",
+   "session": "London/NY overlap",
+   "entry": 3795.15,
+   "sl": 3770.55,
+   "tp": 3844.34,
+   "spread": 0.25,
+   "slippage": 0.1,
+   "commission_per_lot": 0.0,
+   "entry_time": "2026-12-09T15:00:57+00:00",
+   "expires_at": "2026-12-11T15:00:57+00:00",
+   "outcome": "LOSS",
+   "outcome_time": "2026-12-09T19:00:00+00:00",
+   "exit_price": 3770.55,
+   "exit_kind": "sl",
+   "r_multiple": -1.0
+  },
+  {
+   "id": 2,
+   "setup": "Volatility squeeze breakout",
+   "created_at": "2026-12-09T02:00:50+00:00",
+   "timeframe": "H1",
+   "candle_time": "2026-12-09T01:00:00+00:00",
+   "direction": "SELL",
+   "htf_trend": "sideways",
+   "regime": "ranging",
+   "session": "Asia",
+   "entry": 3745.66,
+   "sl": 3769.31,
+   "tp": 3698.38,
+   "spread": 0.25,
+   "slippage": 0.1,
+   "commission_per_lot": 0.0,
+   "entry_time": "2026-12-09T02:00:50+00:00",
+   "expires_at": "2026-12-11T02:00:50+00:00",
+   "outcome": "LOSS",
+   "outcome_time": "2026-12-09T03:15:00+00:00",
+   "exit_price": 3769.31,
+   "exit_kind": "sl",
+   "r_multiple": -1.0
+  },
+  {
+   "id": 1,
+   "setup": "Volatility squeeze breakout",
+   "created_at": "2026-12-09T00:00:53+00:00",
+   "timeframe": "H1",
+   "candle_time": "2026-12-08T23:00:00+00:00",
+   "direction": "SELL",
+   "htf_trend": "sideways",
+   "regime": "ranging",
+   "session": "Asia",
+   "entry": 3751.43,
+   "sl": 3771.4,
+   "tp": 3711.5,
+   "spread": 0.25,
+   "slippage": 0.1,
+   "commission_per_lot": 0.0,
+   "entry_time": "2026-12-09T00:00:53+00:00",
+   "expires_at": "2026-12-11T00:00:53+00:00",
+   "outcome": "LOSS",
+   "outcome_time": "2026-12-09T00:45:00+00:00",
+   "exit_price": 3771.4,
+   "exit_kind": "sl",
+   "r_multiple": -1.0
+  }
+ ]
+}

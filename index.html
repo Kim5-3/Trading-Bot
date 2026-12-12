@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Gold Bot">
+  <meta name="theme-color" content="#0d0f12">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'">
+  <title>Gold Signals</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app">
+    <header class="topbar">
+      <div>
+        <div class="title">XAU/USD</div>
+        <div id="conn" class="conn"><span class="dot"></span><span id="conn-text">Loading…</span></div>
+      </div>
+      <div class="price-box">
+        <div id="price" class="price">—</div>
+        <div id="price-sub" class="muted small">—</div>
+      </div>
+    </header>
+
+    <section id="tab-signal" class="tab">
+      <div id="banners"></div>
+      <div id="tf-chips" class="chips"></div>
+      <div id="signal-card" class="card signal"></div>
+      <div id="entry-card" class="card hidden"></div>
+      <div id="plan-card" class="card hidden"></div>
+      <div id="analysis-card" class="card"></div>
+      <div id="tech-card" class="card"></div>
+      <p class="disclaimer">Signals only – nothing is traded automatically. Scores are not win probabilities. You decide every trade in your MT5 app.</p>
+    </section>
+
+    <section id="tab-history" class="tab hidden"><h2>Signal history</h2><div id="history"></div></section>
+    <section id="tab-results" class="tab hidden"><h2>Results</h2><div id="results"></div></section>
+    <section id="tab-calendar" class="tab hidden"><h2>Economic calendar</h2><div id="calendar"></div></section>
+    <section id="tab-journal" class="tab hidden"><h2>Trade journal</h2><div id="journal"></div></section>
+    <section id="tab-more" class="tab hidden"><h2>More</h2><div id="more"></div></section>
+
+    <nav class="tabbar">
+      <button data-tab="signal" class="active"><span>◉</span>Signal</button>
+      <button data-tab="history"><span>☰</span>History</button>
+      <button data-tab="results"><span>↗</span>Results</button>
+      <button data-tab="calendar"><span>▦</span>Calendar</button>
+      <button data-tab="journal"><span>✎</span>Journal</button>
+      <button data-tab="more"><span>⋯</span>More</button>
+    </nav>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

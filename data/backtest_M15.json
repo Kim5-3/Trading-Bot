@@ -1,0 +1,1372 @@
+{
+ "timeframe": "M15",
+ "bars": 87660,
+ "period": [
+  "2023-04-13T04:00:00+00:00",
+  "2026-12-06T23:30:00+00:00"
+ ],
+ "split": {
+  "train": [
+   "2023-04-13T04:00:00+00:00",
+   "2025-07-08T14:30:00+00:00"
+  ],
+  "validation": [
+   "2025-07-08T14:30:00+00:00",
+   "2026-03-23T18:45:00+00:00"
+  ],
+  "test": [
+   "2026-03-23T18:45:00+00:00",
+   "2026-12-07T23:30:00+00:00"
+  ]
+ },
+ "fills": "entry 5 min after the signal candle closes, on M5 candles; spread, slippage and commission included",
+ "variants_tested": 17,
+ "variants": {
+  "default (score>=5, 1:2, HTF filter)": {
+   "overrides": {},
+   "train": {
+    "signals": 495,
+    "open": 0,
+    "closed": 495,
+    "wins": 171,
+    "losses": 324,
+    "expired": 42,
+    "win_rate": 34.5,
+    "win_rate_ci95": [
+     30.5,
+     38.8
+    ],
+    "avg_win_r": 1.63,
+    "avg_loss_r": -0.97,
+    "profit_factor": 0.88,
+    "expectancy_r": -0.074,
+    "expectancy_ci95": [
+     -0.187,
+     0.038
+    ],
+    "p_value": 0.9017,
+    "avg_hold_minutes": 243.6,
+    "total_r": -36.81,
+    "max_drawdown_r": 58.43,
+    "max_consecutive_losses": 11,
+    "pnl": 64.6,
+    "reliable": true
+   },
+   "validation": {
+    "signals": 183,
+    "open": 0,
+    "closed": 183,
+    "wins": 58,
+    "losses": 125,
+    "expired": 7,
+    "win_rate": 31.7,
+    "win_rate_ci95": [
+     25.4,
+     38.8
+    ],
+    "avg_win_r": 1.85,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.87,
+    "expectancy_r": -0.086,
+    "expectancy_ci95": [
+     -0.279,
+     0.107
+    ],
+    "p_value": 0.8084,
+    "avg_hold_minutes": 229.8,
+    "total_r": -15.71,
+    "max_drawdown_r": 34.96,
+    "max_consecutive_losses": 15,
+    "pnl": -176.13,
+    "reliable": true
+   }
+  },
+  "reward 1:1.5": {
+   "overrides": {
+    "reward_risk": 1.5
+   },
+   "train": {
+    "signals": 504,
+    "open": 0,
+    "closed": 504,
+    "wins": 198,
+    "losses": 306,
+    "expired": 29,
+    "win_rate": 39.3,
+    "win_rate_ci95": [
+     35.1,
+     43.6
+    ],
+    "avg_win_r": 1.31,
+    "avg_loss_r": -0.97,
+    "profit_factor": 0.87,
+    "expectancy_r": -0.074,
+    "expectancy_ci95": [
+     -0.173,
+     0.025
+    ],
+    "p_value": 0.9284,
+    "avg_hold_minutes": 183.9,
+    "total_r": -37.34,
+    "max_drawdown_r": 62.41,
+    "max_consecutive_losses": 11,
+    "pnl": 117.61,
+    "reliable": true
+   },
+   "validation": {
+    "signals": 191,
+    "open": 0,
+    "closed": 191,
+    "wins": 73,
+    "losses": 118,
+    "expired": 3,
+    "win_rate": 38.2,
+    "win_rate_ci95": [
+     31.6,
+     45.3
+    ],
+    "avg_win_r": 1.41,
+    "avg_loss_r": -0.99,
+    "profit_factor": 0.88,
+    "expectancy_r": -0.074,
+    "expectancy_ci95": [
+     -0.241,
+     0.092
+    ],
+    "p_value": 0.8091,
+    "avg_hold_minutes": 151.5,
+    "total_r": -14.21,
+    "max_drawdown_r": 26.98,
+    "max_consecutive_losses": 10,
+    "pnl": -191.25,
+    "reliable": true
+   }
+  },
+  "reward 1:1": {
+   "overrides": {
+    "reward_risk": 1.0
+   },
+   "train": {
+    "signals": 516,
+    "open": 0,
+    "closed": 516,
+    "wins": 239,
+    "losses": 277,
+    "expired": 15,
+    "win_rate": 46.3,
+    "win_rate_ci95": [
+     42.1,
+     50.6
+    ],
+    "avg_win_r": 0.89,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.79,
+    "expectancy_r": -0.113,
+    "expectancy_ci95": [
+     -0.194,
+     -0.031
+    ],
+    "p_value": 0.9967,
+    "avg_hold_minutes": 135.6,
+    "total_r": -58.2,
+    "max_drawdown_r": 71.5,
+    "max_consecutive_losses": 8,
+    "pnl": -63.84,
+    "reliable": true
+   },
+   "validation": {
+    "signals": 196,
+    "open": 0,
+    "closed": 196,
+    "wins": 95,
+    "losses": 101,
+    "expired": 1,
+    "win_rate": 48.5,
+    "win_rate_ci95": [
+     41.6,
+     55.4
+    ],
+    "avg_win_r": 0.95,
+    "avg_loss_r": -1.0,
+    "profit_factor": 0.89,
+    "expectancy_r": -0.056,
+    "expectancy_ci95": [
+     -0.193,
+     0.081
+    ],
+    "p_value": 0.7891,
+    "avg_hold_minutes": 105.3,
+    "total_r": -10.98,
+    "max_drawdown_r": 15.46,
+    "max_consecutive_losses": 5,
+    "pnl": 34.28,
+    "reliable": true
+   }
+  },
+  "score>=4": {
+   "overrides": {
+    "min_score": 4,
+    "watch_score": 3
+   },
+   "train": {
+    "signals": 1380,
+    "open": 0,
+    "closed": 1380,
+    "wins": 447,
+    "losses": 933,
+    "expired": 108,
+    "win_rate": 32.4,
+    "win_rate_ci95": [
+     30.0,
+     34.9
+    ],
+    "avg_win_r": 1.66,
+    "avg_loss_r": -0.97,
+    "profit_factor": 0.82,
+    "expectancy_r": -0.118,
+    "expectancy_ci95": [
+     -0.185,
+     -0.051
+    ],
+    "p_value": 0.9997,
+    "avg_hold_minutes": 238.7,
+    "total_r": -162.59,
+    "max_drawdown_r": 171.78,
+    "max_consecutive_losses": 12,
+    "pnl": -320.83,
+    "reliable": true
+   },
+   "validation": {
+    "signals": 468,
+    "open": 0,
+    "closed": 468,
+    "wins": 162,
+    "losses": 306,
+    "expired": 21,
+    "win_rate": 34.6,
+    "win_rate_ci95": [
+     30.4,
+     39.0
+    ],
+    "avg_win_r": 1.84,
+    "avg_loss_r": -0.99,
+    "profit_factor": 0.99,
+    "expectancy_r": -0.008,
+    "expectancy_ci95": [
+     -0.131,
+     0.115
+    ],
+    "p_value": 0.5492,
+    "avg_hold_minutes": 213.5,
+    "total_r": -3.63,
+    "max_drawdown_r": 33.1,
+    "max_consecutive_losses": 17,
+    "pnl": 166.14,
+    "reliable": true
+   }
+  },
+  "score>=6": {
+   "overrides": {
+    "min_score": 6
+   },
+   "train": {
+    "signals": 62,
+    "open": 0,
+    "closed": 62,
+    "wins": 14,
+    "losses": 48,
+    "expired": 6,
+    "win_rate": 22.6,
+    "win_rate_ci95": [
+     14.0,
+     34.4
+    ],
+    "avg_win_r": 1.48,
+    "avg_loss_r": -0.97,
+    "profit_factor": 0.44,
+    "expectancy_r": -0.421,
+    "expectancy_ci95": [
+     -0.69,
+     -0.151
+    ],
+    "p_value": 0.9989,
+    "avg_hold_minutes": 156.6,
+    "total_r": -26.08,
+    "max_drawdown_r": 28.32,
+    "max_consecutive_losses": 13,
+    "pnl": -75.71,
+    "reliable": false
+   },
+   "validation": {
+    "signals": 34,
+    "open": 0,
+    "closed": 34,
+    "wins": 8,
+    "losses": 26,
+    "expired": 2,
+    "win_rate": 23.5,
+    "win_rate_ci95": [
+     12.4,
+     40.0
+    ],
+    "avg_win_r": 1.87,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.59,
+    "expectancy_r": -0.309,
+    "expectancy_ci95": [
+     -0.725,
+     0.106
+    ],
+    "p_value": 0.9277,
+    "avg_hold_minutes": 358.1,
+    "total_r": -10.52,
+    "max_drawdown_r": 13.43,
+    "max_consecutive_losses": 9,
+    "pnl": -27.37,
+    "reliable": false
+   }
+  },
+  "no HTF filter": {
+   "overrides": {
+    "require_htf_agreement": false
+   },
+   "train": {
+    "signals": 495,
+    "open": 0,
+    "closed": 495,
+    "wins": 171,
+    "losses": 324,
+    "expired": 42,
+    "win_rate": 34.5,
+    "win_rate_ci95": [
+     30.5,
+     38.8
+    ],
+    "avg_win_r": 1.63,
+    "avg_loss_r": -0.97,
+    "profit_factor": 0.88,
+    "expectancy_r": -0.074,
+    "expectancy_ci95": [
+     -0.187,
+     0.038
+    ],
+    "p_value": 0.9017,
+    "avg_hold_minutes": 243.6,
+    "total_r": -36.81,
+    "max_drawdown_r": 58.43,
+    "max_consecutive_losses": 11,
+    "pnl": 64.6,
+    "reliable": true
+   },
+   "validation": {
+    "signals": 183,
+    "open": 0,
+    "closed": 183,
+    "wins": 58,
+    "losses": 125,
+    "expired": 7,
+    "win_rate": 31.7,
+    "win_rate_ci95": [
+     25.4,
+     38.8
+    ],
+    "avg_win_r": 1.85,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.87,
+    "expectancy_r": -0.086,
+    "expectancy_ci95": [
+     -0.279,
+     0.107
+    ],
+    "p_value": 0.8084,
+    "avg_hold_minutes": 229.8,
+    "total_r": -15.71,
+    "max_drawdown_r": 34.96,
+    "max_consecutive_losses": 15,
+    "pnl": -176.13,
+    "reliable": true
+   }
+  },
+  "wider stop (2 ATR)": {
+   "overrides": {
+    "sl_atr_multiplier": 2.0,
+    "sl_min_atr": 1.5
+   },
+   "train": {
+    "signals": 491,
+    "open": 0,
+    "closed": 491,
+    "wins": 171,
+    "losses": 320,
+    "expired": 51,
+    "win_rate": 34.8,
+    "win_rate_ci95": [
+     30.7,
+     39.1
+    ],
+    "avg_win_r": 1.59,
+    "avg_loss_r": -0.97,
+    "profit_factor": 0.88,
+    "expectancy_r": -0.077,
+    "expectancy_ci95": [
+     -0.189,
+     0.035
+    ],
+    "p_value": 0.9102,
+    "avg_hold_minutes": 276.1,
+    "total_r": -37.81,
+    "max_drawdown_r": 55.05,
+    "max_consecutive_losses": 13,
+    "pnl": 57.54,
+    "reliable": true
+   },
+   "validation": {
+    "signals": 180,
+    "open": 0,
+    "closed": 180,
+    "wins": 60,
+    "losses": 120,
+    "expired": 8,
+    "win_rate": 33.3,
+    "win_rate_ci95": [
+     26.9,
+     40.5
+    ],
+    "avg_win_r": 1.83,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.93,
+    "expectancy_r": -0.043,
+    "expectancy_ci95": [
+     -0.241,
+     0.154
+    ],
+    "p_value": 0.6671,
+    "avg_hold_minutes": 274.8,
+    "total_r": -7.82,
+    "max_drawdown_r": 35.79,
+    "max_consecutive_losses": 15,
+    "pnl": -194.8,
+    "reliable": true
+   }
+  },
+  "skip Asia session": {
+   "overrides": {
+    "sessions": [
+     "London",
+     "London/NY overlap",
+     "New York"
+    ]
+   },
+   "train": {
+    "signals": 314,
+    "open": 0,
+    "closed": 314,
+    "wins": 115,
+    "losses": 199,
+    "expired": 41,
+    "win_rate": 36.6,
+    "win_rate_ci95": [
+     31.5,
+     42.1
+    ],
+    "avg_win_r": 1.54,
+    "avg_loss_r": -0.96,
+    "profit_factor": 0.93,
+    "expectancy_r": -0.043,
+    "expectancy_ci95": [
+     -0.183,
+     0.097
+    ],
+    "p_value": 0.7257,
+    "avg_hold_minutes": 297.4,
+    "total_r": -13.47,
+    "max_drawdown_r": 29.63,
+    "max_consecutive_losses": 13,
+    "pnl": 108.36,
+    "reliable": true
+   },
+   "validation": {
+    "signals": 111,
+    "open": 0,
+    "closed": 111,
+    "wins": 35,
+    "losses": 76,
+    "expired": 5,
+    "win_rate": 31.5,
+    "win_rate_ci95": [
+     23.6,
+     40.7
+    ],
+    "avg_win_r": 1.84,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.86,
+    "expectancy_r": -0.095,
+    "expectancy_ci95": [
+     -0.342,
+     0.152
+    ],
+    "p_value": 0.7741,
+    "avg_hold_minutes": 265.2,
+    "total_r": -10.54,
+    "max_drawdown_r": 27.85,
+    "max_consecutive_losses": 14,
+    "pnl": -74.77,
+    "reliable": true
+   }
+  },
+  "London + overlap only": {
+   "overrides": {
+    "sessions": [
+     "London",
+     "London/NY overlap"
+    ]
+   },
+   "train": {
+    "signals": 273,
+    "open": 0,
+    "closed": 273,
+    "wins": 100,
+    "losses": 173,
+    "expired": 29,
+    "win_rate": 36.6,
+    "win_rate_ci95": [
+     31.1,
+     42.5
+    ],
+    "avg_win_r": 1.56,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.92,
+    "expectancy_r": -0.049,
+    "expectancy_ci95": [
+     -0.2,
+     0.103
+    ],
+    "p_value": 0.7357,
+    "avg_hold_minutes": 247.4,
+    "total_r": -13.31,
+    "max_drawdown_r": 27.19,
+    "max_consecutive_losses": 12,
+    "pnl": 67.8,
+    "reliable": true
+   },
+   "validation": {
+    "signals": 85,
+    "open": 0,
+    "closed": 85,
+    "wins": 29,
+    "losses": 56,
+    "expired": 2,
+    "win_rate": 34.1,
+    "win_rate_ci95": [
+     24.9,
+     44.7
+    ],
+    "avg_win_r": 1.86,
+    "avg_loss_r": -0.99,
+    "profit_factor": 0.97,
+    "expectancy_r": -0.017,
+    "expectancy_ci95": [
+     -0.308,
+     0.275
+    ],
+    "p_value": 0.5447,
+    "avg_hold_minutes": 207.6,
+    "total_r": -1.42,
+    "max_drawdown_r": 25.68,
+    "max_consecutive_losses": 11,
+    "pnl": -88.92,
+    "reliable": false
+   }
+  },
+  "trend strength ADX>=20": {
+   "overrides": {
+    "min_adx": 20.0
+   },
+   "train": {
+    "signals": 240,
+    "open": 0,
+    "closed": 240,
+    "wins": 82,
+    "losses": 158,
+    "expired": 24,
+    "win_rate": 34.2,
+    "win_rate_ci95": [
+     28.5,
+     40.4
+    ],
+    "avg_win_r": 1.58,
+    "avg_loss_r": -0.97,
+    "profit_factor": 0.84,
+    "expectancy_r": -0.101,
+    "expectancy_ci95": [
+     -0.26,
+     0.058
+    ],
+    "p_value": 0.8926,
+    "avg_hold_minutes": 249.8,
+    "total_r": -24.17,
+    "max_drawdown_r": 37.87,
+    "max_consecutive_losses": 18,
+    "pnl": -22.09,
+    "reliable": true
+   },
+   "validation": {
+    "signals": 71,
+    "open": 0,
+    "closed": 71,
+    "wins": 26,
+    "losses": 45,
+    "expired": 4,
+    "win_rate": 36.6,
+    "win_rate_ci95": [
+     26.4,
+     48.2
+    ],
+    "avg_win_r": 1.82,
+    "avg_loss_r": -0.98,
+    "profit_factor": 1.07,
+    "expectancy_r": 0.043,
+    "expectancy_ci95": [
+     -0.277,
+     0.364
+    ],
+    "p_value": 0.3953,
+    "avg_hold_minutes": 249.4,
+    "total_r": 3.09,
+    "max_drawdown_r": 20.03,
+    "max_consecutive_losses": 14,
+    "pnl": -0.6,
+    "reliable": false
+   }
+  },
+  "no chasing (<=1.5 ATR from EMA20)": {
+   "overrides": {
+    "max_extension_atr": 1.5
+   },
+   "train": {
+    "signals": 263,
+    "open": 0,
+    "closed": 263,
+    "wins": 89,
+    "losses": 174,
+    "expired": 21,
+    "win_rate": 33.8,
+    "win_rate_ci95": [
+     28.4,
+     39.8
+    ],
+    "avg_win_r": 1.63,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.85,
+    "expectancy_r": -0.098,
+    "expectancy_ci95": [
+     -0.252,
+     0.056
+    ],
+    "p_value": 0.8946,
+    "avg_hold_minutes": 205.1,
+    "total_r": -25.82,
+    "max_drawdown_r": 37.14,
+    "max_consecutive_losses": 10,
+    "pnl": -65.85,
+    "reliable": true
+   },
+   "validation": {
+    "signals": 90,
+    "open": 0,
+    "closed": 90,
+    "wins": 26,
+    "losses": 64,
+    "expired": 2,
+    "win_rate": 28.9,
+    "win_rate_ci95": [
+     20.5,
+     39.0
+    ],
+    "avg_win_r": 1.87,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.77,
+    "expectancy_r": -0.16,
+    "expectancy_ci95": [
+     -0.431,
+     0.111
+    ],
+    "p_value": 0.8759,
+    "avg_hold_minutes": 176.8,
+    "total_r": -14.37,
+    "max_drawdown_r": 18.69,
+    "max_consecutive_losses": 9,
+    "pnl": -183.39,
+    "reliable": false
+   }
+  },
+  "EMA trend vote required": {
+   "overrides": {
+    "require_trend_vote": true
+   },
+   "train": {
+    "signals": 468,
+    "open": 0,
+    "closed": 468,
+    "wins": 162,
+    "losses": 306,
+    "expired": 42,
+    "win_rate": 34.6,
+    "win_rate_ci95": [
+     30.4,
+     39.0
+    ],
+    "avg_win_r": 1.62,
+    "avg_loss_r": -0.97,
+    "profit_factor": 0.88,
+    "expectancy_r": -0.076,
+    "expectancy_ci95": [
+     -0.192,
+     0.04
+    ],
+    "p_value": 0.9014,
+    "avg_hold_minutes": 247.5,
+    "total_r": -35.65,
+    "max_drawdown_r": 53.81,
+    "max_consecutive_losses": 10,
+    "pnl": 51.81,
+    "reliable": true
+   },
+   "validation": {
+    "signals": 170,
+    "open": 0,
+    "closed": 170,
+    "wins": 55,
+    "losses": 115,
+    "expired": 7,
+    "win_rate": 32.4,
+    "win_rate_ci95": [
+     25.8,
+     39.7
+    ],
+    "avg_win_r": 1.84,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.9,
+    "expectancy_r": -0.068,
+    "expectancy_ci95": [
+     -0.269,
+     0.133
+    ],
+    "p_value": 0.7451,
+    "avg_hold_minutes": 241.4,
+    "total_r": -11.49,
+    "max_drawdown_r": 30.91,
+    "max_consecutive_losses": 15,
+    "pnl": -110.91,
+    "reliable": true
+   }
+  },
+  "combined filters": {
+   "overrides": {
+    "sessions": [
+     "London",
+     "London/NY overlap",
+     "New York"
+    ],
+    "min_adx": 20.0,
+    "max_extension_atr": 1.5,
+    "require_trend_vote": true
+   },
+   "train": {
+    "signals": 59,
+    "open": 0,
+    "closed": 59,
+    "wins": 22,
+    "losses": 37,
+    "expired": 10,
+    "win_rate": 37.3,
+    "win_rate_ci95": [
+     26.1,
+     50.0
+    ],
+    "avg_win_r": 1.54,
+    "avg_loss_r": -0.95,
+    "profit_factor": 0.96,
+    "expectancy_r": -0.023,
+    "expectancy_ci95": [
+     -0.346,
+     0.299
+    ],
+    "p_value": 0.5566,
+    "avg_hold_minutes": 292.5,
+    "total_r": -1.38,
+    "max_drawdown_r": 7.86,
+    "max_consecutive_losses": 8,
+    "pnl": -8.04,
+    "reliable": false
+   },
+   "validation": {
+    "signals": 16,
+    "open": 0,
+    "closed": 16,
+    "wins": 4,
+    "losses": 12,
+    "expired": 1,
+    "win_rate": 25.0,
+    "win_rate_ci95": [
+     10.2,
+     49.5
+    ],
+    "avg_win_r": 1.66,
+    "avg_loss_r": -1.0,
+    "profit_factor": 0.55,
+    "expectancy_r": -0.335,
+    "expectancy_ci95": [
+     -0.932,
+     0.263
+    ],
+    "p_value": 0.8639,
+    "avg_hold_minutes": 375.0,
+    "total_r": -5.36,
+    "max_drawdown_r": 9.0,
+    "max_consecutive_losses": 9,
+    "pnl": -68.83,
+    "reliable": false
+   }
+  },
+  "combined filters, 1:1.5": {
+   "overrides": {
+    "sessions": [
+     "London",
+     "London/NY overlap",
+     "New York"
+    ],
+    "min_adx": 20.0,
+    "max_extension_atr": 1.5,
+    "require_trend_vote": true,
+    "reward_risk": 1.5
+   },
+   "train": {
+    "signals": 60,
+    "open": 0,
+    "closed": 60,
+    "wins": 24,
+    "losses": 36,
+    "expired": 8,
+    "win_rate": 40.0,
+    "win_rate_ci95": [
+     28.6,
+     52.6
+    ],
+    "avg_win_r": 1.28,
+    "avg_loss_r": -0.93,
+    "profit_factor": 0.92,
+    "expectancy_r": -0.045,
+    "expectancy_ci95": [
+     -0.328,
+     0.238
+    ],
+    "p_value": 0.6227,
+    "avg_hold_minutes": 255.0,
+    "total_r": -2.71,
+    "max_drawdown_r": 7.51,
+    "max_consecutive_losses": 7,
+    "pnl": -1.29,
+    "reliable": false
+   },
+   "validation": {
+    "signals": 16,
+    "open": 0,
+    "closed": 16,
+    "wins": 5,
+    "losses": 11,
+    "expired": 1,
+    "win_rate": 31.2,
+    "win_rate_ci95": [
+     14.2,
+     55.6
+    ],
+    "avg_win_r": 1.33,
+    "avg_loss_r": -1.0,
+    "profit_factor": 0.6,
+    "expectancy_r": -0.272,
+    "expectancy_ci95": [
+     -0.824,
+     0.28
+    ],
+    "p_value": 0.833,
+    "avg_hold_minutes": 159.1,
+    "total_r": -4.35,
+    "max_drawdown_r": 6.52,
+    "max_consecutive_losses": 6,
+    "pnl": -54.6,
+    "reliable": false
+   }
+  },
+  "break-even after +1R": {
+   "overrides": {
+    "_exit": "breakeven"
+   },
+   "train": {
+    "signals": 507,
+    "open": 0,
+    "closed": 507,
+    "wins": 143,
+    "losses": 364,
+    "expired": 33,
+    "win_rate": 28.2,
+    "win_rate_ci95": [
+     24.5,
+     32.3
+    ],
+    "avg_win_r": 1.63,
+    "avg_loss_r": -0.75,
+    "profit_factor": 0.86,
+    "expectancy_r": -0.076,
+    "expectancy_ci95": [
+     -0.177,
+     0.025
+    ],
+    "p_value": 0.931,
+    "avg_hold_minutes": 204.1,
+    "total_r": -38.75,
+    "max_drawdown_r": 58.32,
+    "max_consecutive_losses": 17,
+    "pnl": 10.91,
+    "reliable": true
+   },
+   "validation": {
+    "signals": 187,
+    "open": 0,
+    "closed": 187,
+    "wins": 49,
+    "losses": 138,
+    "expired": 2,
+    "win_rate": 26.2,
+    "win_rate_ci95": [
+     20.4,
+     32.9
+    ],
+    "avg_win_r": 1.86,
+    "avg_loss_r": -0.7,
+    "profit_factor": 0.95,
+    "expectancy_r": -0.026,
+    "expectancy_ci95": [
+     -0.198,
+     0.146
+    ],
+    "p_value": 0.6174,
+    "avg_hold_minutes": 176.2,
+    "total_r": -4.9,
+    "max_drawdown_r": 25.62,
+    "max_consecutive_losses": 16,
+    "pnl": 12.92,
+    "reliable": true
+   }
+  },
+  "TP1/TP2/TP3 (1R/2R/3R), BE after TP1": {
+   "overrides": {
+    "_exit": "partial"
+   },
+   "train": {
+    "signals": 501,
+    "open": 0,
+    "closed": 501,
+    "wins": 231,
+    "losses": 270,
+    "expired": 43,
+    "win_rate": 46.1,
+    "win_rate_ci95": [
+     41.8,
+     50.5
+    ],
+    "avg_win_r": 0.97,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.85,
+    "expectancy_r": -0.081,
+    "expectancy_ci95": [
+     -0.176,
+     0.014
+    ],
+    "p_value": 0.9524,
+    "avg_hold_minutes": 230.5,
+    "total_r": -40.63,
+    "max_drawdown_r": 54.37,
+    "max_consecutive_losses": 8,
+    "pnl": 7.66,
+    "reliable": true
+   },
+   "validation": {
+    "signals": 182,
+    "open": 0,
+    "closed": 182,
+    "wins": 88,
+    "losses": 94,
+    "expired": 5,
+    "win_rate": 48.4,
+    "win_rate_ci95": [
+     41.2,
+     55.6
+    ],
+    "avg_win_r": 1.03,
+    "avg_loss_r": -1.0,
+    "profit_factor": 0.97,
+    "expectancy_r": -0.017,
+    "expectancy_ci95": [
+     -0.183,
+     0.15
+    ],
+    "p_value": 0.5789,
+    "avg_hold_minutes": 205.0,
+    "total_r": -3.08,
+    "max_drawdown_r": 23.22,
+    "max_consecutive_losses": 5,
+    "pnl": 42.8,
+    "reliable": true
+   }
+  },
+  "ATR trailing stop after +1R": {
+   "overrides": {
+    "_exit": "trail"
+   },
+   "train": {
+    "signals": 510,
+    "open": 0,
+    "closed": 510,
+    "wins": 209,
+    "losses": 301,
+    "expired": 21,
+    "win_rate": 41.0,
+    "win_rate_ci95": [
+     36.8,
+     45.3
+    ],
+    "avg_win_r": 1.17,
+    "avg_loss_r": -0.93,
+    "profit_factor": 0.88,
+    "expectancy_r": -0.068,
+    "expectancy_ci95": [
+     -0.176,
+     0.039
+    ],
+    "p_value": 0.8931,
+    "avg_hold_minutes": 170.7,
+    "total_r": -34.88,
+    "max_drawdown_r": 55.39,
+    "max_consecutive_losses": 11,
+    "pnl": 36.63,
+    "reliable": true
+   },
+   "validation": {
+    "signals": 185,
+    "open": 0,
+    "closed": 185,
+    "wins": 78,
+    "losses": 107,
+    "expired": 3,
+    "win_rate": 42.2,
+    "win_rate_ci95": [
+     35.3,
+     49.4
+    ],
+    "avg_win_r": 1.55,
+    "avg_loss_r": -0.92,
+    "profit_factor": 1.23,
+    "expectancy_r": 0.123,
+    "expectancy_ci95": [
+     -0.119,
+     0.366
+    ],
+    "p_value": 0.1599,
+    "avg_hold_minutes": 177.6,
+    "total_r": 22.79,
+    "max_drawdown_r": 17.01,
+    "max_consecutive_losses": 9,
+    "pnl": 311.31,
+    "reliable": true
+   }
+  }
+ },
+ "chosen": null,
+ "chosen_rule": "highest validation expectancy among variants with >= 30 validation trades and positive train expectancy",
+ "final_test": null,
+ "chosen_breakdown": null,
+ "walk_forward": {
+  "method": "anchored, choose on all earlier data, test on the next block; final 20% untouched",
+  "folds": [
+   {
+    "fold": 1,
+    "select_until": "2024-06-24T01:15:00+00:00",
+    "test": [
+     "2024-06-24T01:15:00+00:00",
+     "2024-11-29T18:30:00+00:00"
+    ],
+    "chosen": null,
+    "result": {
+     "signals": 0,
+     "open": 0,
+     "closed": 0,
+     "wins": 0,
+     "losses": 0,
+     "expired": 0,
+     "win_rate": null,
+     "win_rate_ci95": null,
+     "avg_win_r": null,
+     "avg_loss_r": null,
+     "profit_factor": null,
+     "expectancy_r": null,
+     "expectancy_ci95": null,
+     "p_value": null,
+     "avg_hold_minutes": null,
+     "total_r": 0,
+     "max_drawdown_r": 0.0,
+     "max_consecutive_losses": 0,
+     "pnl": 0,
+     "reliable": false
+    }
+   },
+   {
+    "fold": 2,
+    "select_until": "2024-11-29T18:30:00+00:00",
+    "test": [
+     "2024-11-29T18:30:00+00:00",
+     "2025-05-16T11:30:00+00:00"
+    ],
+    "chosen": null,
+    "result": {
+     "signals": 0,
+     "open": 0,
+     "closed": 0,
+     "wins": 0,
+     "losses": 0,
+     "expired": 0,
+     "win_rate": null,
+     "win_rate_ci95": null,
+     "avg_win_r": null,
+     "avg_loss_r": null,
+     "profit_factor": null,
+     "expectancy_r": null,
+     "expectancy_ci95": null,
+     "p_value": null,
+     "avg_hold_minutes": null,
+     "total_r": 0,
+     "max_drawdown_r": 0.0,
+     "max_consecutive_losses": 0,
+     "pnl": 0,
+     "reliable": false
+    }
+   },
+   {
+    "fold": 3,
+    "select_until": "2025-05-16T11:30:00+00:00",
+    "test": [
+     "2025-05-16T11:30:00+00:00",
+     "2025-10-20T06:45:00+00:00"
+    ],
+    "chosen": null,
+    "result": {
+     "signals": 0,
+     "open": 0,
+     "closed": 0,
+     "wins": 0,
+     "losses": 0,
+     "expired": 0,
+     "win_rate": null,
+     "win_rate_ci95": null,
+     "avg_win_r": null,
+     "avg_loss_r": null,
+     "profit_factor": null,
+     "expectancy_r": null,
+     "expectancy_ci95": null,
+     "p_value": null,
+     "avg_hold_minutes": null,
+     "total_r": 0,
+     "max_drawdown_r": 0.0,
+     "max_consecutive_losses": 0,
+     "pnl": 0,
+     "reliable": false
+    }
+   },
+   {
+    "fold": 4,
+    "select_until": "2025-10-20T06:45:00+00:00",
+    "test": [
+     "2025-10-20T06:45:00+00:00",
+     "2026-03-23T18:45:00+00:00"
+    ],
+    "chosen": "London + overlap only",
+    "result": {
+     "signals": 43,
+     "open": 0,
+     "closed": 43,
+     "wins": 8,
+     "losses": 35,
+     "expired": 1,
+     "win_rate": 18.6,
+     "win_rate_ci95": [
+      9.7,
+      32.6
+     ],
+     "avg_win_r": 1.96,
+     "avg_loss_r": -0.99,
+     "profit_factor": 0.45,
+     "expectancy_r": -0.438,
+     "expectancy_ci95": [
+      -0.785,
+      -0.09
+     ],
+     "p_value": 0.9932,
+     "avg_hold_minutes": 192.3,
+     "total_r": -18.82,
+     "max_drawdown_r": 25.68,
+     "max_consecutive_losses": 11,
+     "pnl": -252.8,
+     "reliable": false
+    }
+   }
+  ],
+  "combined_out_of_sample": {
+   "signals": 43,
+   "open": 0,
+   "closed": 43,
+   "wins": 8,
+   "losses": 35,
+   "expired": 1,
+   "win_rate": 18.6,
+   "win_rate_ci95": [
+    9.7,
+    32.6
+   ],
+   "avg_win_r": 1.96,
+   "avg_loss_r": -0.99,
+   "profit_factor": 0.45,
+   "expectancy_r": -0.438,
+   "expectancy_ci95": [
+    -0.785,
+    -0.09
+   ],
+   "p_value": 0.9932,
+   "avg_hold_minutes": 192.3,
+   "total_r": -18.82,
+   "max_drawdown_r": 25.68,
+   "max_consecutive_losses": 11,
+   "pnl": -252.8,
+   "reliable": false
+  }
+ },
+ "entry_delay_test": {
+  "variant": "default (score>=5, 1:2, HTF filter)",
+  "period": "train + validation",
+  "results": {
+   "0 min": {
+    "signals": 712,
+    "open": 0,
+    "closed": 712,
+    "wins": 246,
+    "losses": 466,
+    "expired": 35,
+    "win_rate": 34.6,
+    "win_rate_ci95": [
+     31.1,
+     38.1
+    ],
+    "avg_win_r": 1.74,
+    "avg_loss_r": -0.99,
+    "profit_factor": 0.93,
+    "expectancy_r": -0.047,
+    "expectancy_ci95": [
+     -0.144,
+     0.051
+    ],
+    "p_value": 0.8264,
+    "avg_hold_minutes": 196.4,
+    "total_r": -33.19,
+    "max_drawdown_r": 56.54,
+    "max_consecutive_losses": 15,
+    "pnl": -152.48,
+    "reliable": true
+   },
+   "5 min": {
+    "signals": 678,
+    "open": 0,
+    "closed": 678,
+    "wins": 229,
+    "losses": 449,
+    "expired": 49,
+    "win_rate": 33.8,
+    "win_rate_ci95": [
+     30.3,
+     37.4
+    ],
+    "avg_win_r": 1.68,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.88,
+    "expectancy_r": -0.077,
+    "expectancy_ci95": [
+     -0.175,
+     0.02
+    ],
+    "p_value": 0.9405,
+    "avg_hold_minutes": 239.9,
+    "total_r": -52.52,
+    "max_drawdown_r": 58.43,
+    "max_consecutive_losses": 15,
+    "pnl": -111.53,
+    "reliable": true
+   },
+   "15 min": {
+    "signals": 638,
+    "open": 0,
+    "closed": 638,
+    "wins": 225,
+    "losses": 413,
+    "expired": 61,
+    "win_rate": 35.3,
+    "win_rate_ci95": [
+     31.7,
+     39.1
+    ],
+    "avg_win_r": 1.62,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.9,
+    "expectancy_r": -0.063,
+    "expectancy_ci95": [
+     -0.162,
+     0.037
+    ],
+    "p_value": 0.891,
+    "avg_hold_minutes": 248.4,
+    "total_r": -39.96,
+    "max_drawdown_r": 62.62,
+    "max_consecutive_losses": 11,
+    "pnl": 129.49,
+    "reliable": true
+   },
+   "30 min": {
+    "signals": 588,
+    "open": 0,
+    "closed": 588,
+    "wins": 209,
+    "losses": 379,
+    "expired": 66,
+    "win_rate": 35.5,
+    "win_rate_ci95": [
+     31.8,
+     39.5
+    ],
+    "avg_win_r": 1.6,
+    "avg_loss_r": -0.96,
+    "profit_factor": 0.92,
+    "expectancy_r": -0.051,
+    "expectancy_ci95": [
+     -0.154,
+     0.053
+    ],
+    "p_value": 0.8316,
+    "avg_hold_minutes": 289.2,
+    "total_r": -29.71,
+    "max_drawdown_r": 55.04,
+    "max_consecutive_losses": 14,
+    "pnl": 393.85,
+    "reliable": true
+   }
+  }
+ },
+ "warning": "Multiple-testing: the best of several variants is optimistic. Trust the FINAL TEST and the walk-forward out-of-sample numbers, their confidence intervals, and only large samples (>= 100).",
+ "verdict": "No variant had positive train expectancy and enough validation trades - no edge found."
+}
