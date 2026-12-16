@@ -131,10 +131,13 @@ function checklistHtml(items) {
 }
 
 // ---------------------------------------------------------------- today (dashboard facts under the hallmark)
+let paperSignals = null;
 async function loadTracking() {
   if (Date.now() - trackingAt < 5 * 60000) return;
   trackingAt = Date.now();
-  try { tracking = await load("tracking.json"); if (tab === "signal") renderToday(); } catch (e) { /* not published yet */ }
+  try { tracking = await load("tracking.json"); } catch (e) { /* not published yet */ }
+  if (pLoad(PKEY).start) { try { paperSignals = await load("signals.json"); } catch (e) { /* none */ } }
+  if (tab === "signal") renderToday();
 }
 
 function renderToday() {
@@ -149,6 +152,11 @@ function renderToday() {
   } else line("Latest signal", "None yet");
   const up = ((s.events || {}).upcoming || [])[0];
   line("Next news", up ? esc(up.name) : "None in the next 7 days", up ? esc(when(up.time)) : "");
+  if (pLoad(PKEY).start && paperSignals) {
+    const pr = paperRun(paperSignals, pLoad(PKEY), paperCtx()), chg = pr.balance - pr.start;
+    line("Paper account", `<a href="#journal">${esc(money(pr.balance))}</a>`, `${chg >= 0 ? "+" : ""}${esc(money(chg))} since ${esc(String(pLoad(PKEY).since).slice(0, 10))}`,
+      chg >= 0 ? "good-text" : "bad-text");
+  }
   const sum = healthSummary(health());
   line("System", `<a href="#more">${esc(sum.text)}</a>`, `last run ${esc(ago(s.updated_at))}`, sum.cls);
   if (tracking && tracking.setups) {
@@ -779,6 +787,133 @@ async function renderMore() {
   }));
 }
 
+// ---------------------------------------------------------------- balances (saved on this phone only)
+// Bot paper account: what your balance would be if you had taken EVERY signal exactly as planned, from a start
+// date, risking a fixed % of the balance at that moment. Real balance: a starting balance plus your journal P/L.
+const PKEY = "gold_paper_v1", RKEY = "gold_real_v1";
+const pLoad = (k) => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } };
+const toLocalInput = (iso) => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+const PAPER_OK = ["OK", "NO_TRADE_RISK_LIMIT", "NO_TRADE_MARGIN"];   // blocked only by the account size: depends on YOUR balance
+
+// cfg: {start, since, risk, mode: "skip" | "min"}; ctx: {contract, minLot, step, slippage, commission}
+function paperRun(signals, cfg, ctx) {
+  const start = Number(cfg.start), riskPct = Number(cfg.risk);
+  const out = { start, balance: start, trades: [], skipped: 0, open: [], wins: 0, losses: 0, maxDd: 0, empty: false };
+  if (!(start > 0) || !(riskPct > 0) || !cfg.since) return out;
+  const since = new Date(cfg.since).getTime();
+  const sigs = signals.filter((s) => new Date(s.created_at).getTime() >= since && PAPER_OK.includes(s.risk_status) && s.entry && s.sl);
+  // events in time order: a trade is sized with the balance at its creation, its result lands at its close
+  const ev = [];
+  sigs.forEach((s) => {
+    ev.push({ t: new Date(s.created_at).getTime(), kind: "open", s });
+    if (s.outcome !== "OPEN" && s.r_multiple !== null && s.r_multiple !== undefined && s.outcome_time)
+      ev.push({ t: new Date(s.outcome_time).getTime(), kind: "close", s });
+  });
+  ev.sort((a, b) => a.t - b.t || (a.kind === "close" ? -1 : 1));
+  const live = {};
+  let peak = start;
+  for (const e of ev) {
+    const s = e.s;
+    if (e.kind === "open") {
+      if (out.empty) { out.skipped++; continue; }
+      const lossPerLot = (Math.abs(s.entry - s.sl) + 2 * ctx.slippage) * ctx.contract + ctx.commission;
+      const budget = out.balance * riskPct / 100;
+      let lots = Math.floor(budget / lossPerLot / ctx.step + 1e-9) * ctx.step;
+      let forced = false;
+      if (lots < ctx.minLot - 1e-9) {
+        if (cfg.mode !== "min" || ctx.minLot * lossPerLot > out.balance) { out.skipped++; continue; }
+        lots = ctx.minLot; forced = true;
+      }
+      lots = Number(lots.toFixed(4));
+      live[s.id] = { s, lots, lossPerLot, riskUsd: lots * lossPerLot, riskPctReal: 100 * lots * lossPerLot / out.balance, forced };
+    } else if (live[s.id]) {
+      const tr = live[s.id]; delete live[s.id];
+      const pl = Math.round(s.r_multiple * tr.lots * tr.lossPerLot * 100) / 100;
+      out.balance = Math.round((out.balance + pl) * 100) / 100;
+      if (pl > 0) out.wins++; else out.losses++;
+      peak = Math.max(peak, out.balance); out.maxDd = Math.max(out.maxDd, peak - out.balance);
+      out.trades.push({ ...tr, pl, after: out.balance, r: s.r_multiple, outcome: s.outcome, time: s.outcome_time });
+      if (out.balance <= 0) out.empty = true;
+    }
+  }
+  out.open = Object.values(live);
+  return out;
+}
+
+function paperCtx() {
+  const st = status.settings || {}, acc = status.account || {}, br = bLoad();
+  return { contract: Number(br.contract) > 0 ? Number(br.contract) : acc.contract_size || 100,
+    minLot: Number(br.minLot) > 0 ? Number(br.minLot) : acc.min_lot || 0.01,
+    step: Number(br.step) > 0 ? Number(br.step) : acc.lot_step || 0.01,
+    slippage: Number(st.slippage) || 0.1, commission: Number(st.commission_per_lot) || 0 };
+}
+
+function balancesHtml(signals, rows) {
+  const cfg = pLoad(PKEY), rc = pLoad(RKEY);
+  const pr = paperRun(signals, cfg, paperCtx());
+  const chg = pr.balance - pr.start, pct = pr.start > 0 ? 100 * chg / pr.start : 0;
+  const realStart = Number(rc.start);
+  const mine = rows.filter((r) => !rc.since || (r.time || "") >= rc.since.slice(0, 16));
+  const realBal = realStart > 0 ? realStart + mine.reduce((a, r) => a + (Number(r.pl) || 0), 0) : null;
+  const sign = (v) => (v >= 0 ? "good-text" : "bad-text");
+  const paper = cfg.start ? `
+      <div class="grid">${kv("Paper balance", money(pr.balance), sign(chg))}${kv("Change", `${money(chg)} (${chg >= 0 ? "+" : ""}${num(pct, 1)}%)`, sign(chg))}
+        ${kv("Signals taken", `${pr.trades.length} closed · ${pr.wins} won · ${pr.losses} lost`)}${kv("Skipped (too small)", pr.skipped)}
+        ${kv("Deepest drop", money(pr.maxDd))}${kv("Started", `${money(pr.start)} on ${when(cfg.since)}`)}</div>
+      ${pr.open.map((o) => `<p class="small"><b>Open:</b> ${esc(o.s.direction)} #${esc(o.s.id)} with ${o.lots} lot – risking ${money(o.riskUsd)}
+        (${num(o.riskPctReal, 1)}% of the balance)${o.forced ? ` <span class="warn-text">– more than your ${esc(cfg.risk)}% because 0.01 lot is the smallest trade</span>` : ""}</p>`).join("")}
+      ${pr.trades.length ? `<table class="brk"><thead><tr><th>Signal</th><th>Lots</th><th>Result</th><th>Balance</th></tr></thead><tbody>
+        ${pr.trades.slice(-8).reverse().map((x) => `<tr><td>${esc(x.s.direction)} #${esc(x.s.id)}<div class="small muted">${esc(when(x.time))}</div></td>
+          <td>${x.lots}${x.forced ? "*" : ""}</td><td class="${sign(x.pl)}">${money(x.pl)}<div class="small muted">${num(x.r)}R</div></td><td>${money(x.after)}</td></tr>`).join("")}
+        </tbody></table>${pr.trades.some((x) => x.forced) ? `<p class="hint warn-text">* 0.01 lot was more than your ${esc(cfg.risk)}% risk – this is how small accounts empty quickly.</p>` : ""}`
+        : `<p class="hint">No closed signals since ${esc(when(cfg.since))} yet. It updates by itself when a signal hits its take profit or stop loss.</p>`}
+      ${pr.empty ? `<div class="status no">The paper account is empty – the signals would have used up this balance.</div>` : ""}` : "";
+  return `<div class="card"><h3>Bot paper account</h3>
+      <p class="small">What your balance would be if you took <b>every</b> signal exactly as planned, risking a fixed share of the balance each time.
+      It updates by itself when a signal closes. Real trades differ (late entries, skipped signals, your broker's spread).</p>
+      ${paper}
+      <form id="pform" class="jform mt">
+        <div class="calc-in">
+          <label>Starting balance ($)<input name="start" type="number" step="0.01" min="0" inputmode="decimal" required value="${esc(cfg.start ?? "")}"></label>
+          <label>Risk per trade (%)<input name="risk" type="number" step="0.1" min="0.1" max="10" inputmode="decimal" required value="${esc(cfg.risk ?? 1)}"></label>
+        </div>
+        <label>Count signals from<input name="since" type="datetime-local" required value="${esc(cfg.since ? toLocalInput(cfg.since) : nowLocal())}"></label>
+        <label>When even 0.01 lot risks more than this %<select name="mode">
+          <option value="skip" ${cfg.mode !== "min" ? "selected" : ""}>Skip the signal (safer)</option>
+          <option value="min" ${cfg.mode === "min" ? "selected" : ""}>Take it with 0.01 lot and show the real risk</option></select></label>
+        <button type="submit" class="btn">${cfg.start ? "Update paper account" : "Start paper account"}</button>
+      </form>
+    </div>
+    <div class="card"><h3>My real balance</h3>
+      ${realBal !== null ? `<div class="grid">${kv("Balance now", money(realBal), sign(realBal - realStart))}
+        ${kv("Change", `${money(realBal - realStart)} (${realBal - realStart >= 0 ? "+" : ""}${num(100 * (realBal - realStart) / realStart, 1)}%)`, sign(realBal - realStart))}
+        ${kv("Trades counted", mine.length)}${kv("Started", `${money(realStart)}${rc.since ? " on " + when(rc.since) : ""}`)}</div>`
+        : `<p class="small">Enter the balance MT5 shows now. Each trade you add below (with the P/L from MT5) updates it.</p>`}
+      <form id="rform" class="jform mt"><div class="calc-in">
+        <label>Starting balance ($)<input name="start" type="number" step="0.01" min="0" inputmode="decimal" required value="${esc(rc.start ?? "")}"></label>
+        <label>From<input name="since" type="datetime-local" required value="${esc(rc.since ? rc.since.slice(0, 16) : nowLocal())}"></label>
+      </div><button type="submit" class="btn ghost">Save real balance</button></form>
+      <p class="hint">Both balances are saved only on this phone – never uploaded.</p>
+    </div>`;
+}
+
+function bindBalances() {
+  $("pform").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    const cfg = { start: String(f.get("start")), risk: String(f.get("risk")), since: new Date(String(f.get("since"))).toISOString(), mode: String(f.get("mode")) };
+    if (!(Number(cfg.start) > 0) || !(Number(cfg.risk) > 0)) return alert("Enter a starting balance and a risk %.");
+    localStorage.setItem(PKEY, JSON.stringify(cfg)); renderJournal();
+  });
+  $("rform").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    const rc = { start: String(f.get("start")), since: String(f.get("since")) };
+    if (!(Number(rc.start) > 0)) return alert("Enter your starting balance.");
+    localStorage.setItem(RKEY, JSON.stringify(rc)); renderJournal();
+  });
+}
+
 // ---------------------------------------------------------------- journal (your real MT5 trades)
 // Stored ONLY on this device (localStorage). Never uploaded; the public site cannot see it.
 const JKEY = "gold_journal_v1";
@@ -867,6 +1002,7 @@ async function renderJournal() {
   const habit = (txt) => linked.filter((c) => c.notes.some((n) => n.includes(txt))).length;
   const yourAvg = avg(linked.map((c) => c.yourR)), botAvg = avg(closedBot.map((c) => c.botR));
   $("journal").innerHTML = `
+    ${balancesHtml(signals, rows)}
     <div class="card"><h3>Add a trade you took in MT5</h3>
       <form id="jform" class="jform">
         <label>Bot signal you followed (optional)<select name="signal" id="jsig"><option value="">— none / my own trade —</option>
@@ -921,6 +1057,7 @@ async function renderJournal() {
       <label class="btn">Import<input id="jimport" type="file" accept="application/json,.json" hidden></label></div>
     </div>`;
 
+  bindBalances();
   $("jsig").addEventListener("change", () => {
     const s = sigById[$("jsig").value];
     $("jfollowed").checked = !!s;

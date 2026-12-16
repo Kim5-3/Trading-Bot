@@ -98,6 +98,12 @@ Keep a copy: if the key is lost or changed, the run stops instead of silently st
 - **Telegram** pings you for new signals, take profit or stop loss reached, invalidations, news
   warnings, data problems, a daily summary and a **Sunday weekly report** (last week, forward test,
   next week's news). Each alert is sent once. A one-time "Gold bot connected" message confirms the setup.
+- **Balances (Journal tab, saved on the phone only):** the **Bot paper account** starts from a balance, date and
+  risk % you choose and updates by itself whenever a signal closes: lot size from the balance at that moment (your
+  Broker check's contract and lot sizes if set), result = R × lots × planned loss per lot, so it compounds. Signals
+  blocked by rules (news, daily limits) are ignored; signals the balance is too small for are skipped, or – if you
+  choose – taken with 0.01 lot and flagged with the real risk %. **My real balance** = your starting balance plus the
+  P/L of the trades you log. Today shows the paper balance in one line.
 - **Journal tab:** log the trades you actually take in MT5: direction, lots, entry, exit and the P/L MT5 shows.
   It gives your real win rate, profit factor, drawdown and losing streak, split into "followed the bot" and
   "my own trades". It is stored **only on your phone** (browser storage), never uploaded. Use *Export*
