@@ -393,9 +393,70 @@ def cmd_regimes(s, spec, tf):
     return report
 
 
+def cmd_votes(s, spec, tf):
+    """Are the six votes independent evidence? Overlap between votes, and each vote's value measured by
+    removing it (>= 4 of the other 5). Pre-registered rule: a vote is called redundant only if removing it is
+    better on BOTH train and validation with >= 30 trades each; the final test is then checked once."""
+    from .backtest import MIN_SELECT_TRADES, by_split, split_bounds
+    from .statistics import bh_qvalues, robustness
+    from .votes import NAMES, VOTES, drop_one_setup, matrix, overlap
+    df = _need(tf)
+    htf = load_cached(HIGHER_TF[tf])
+    events, _ = _events_list(s, datetime.now(timezone.utc))
+    fine = load_cached("M5")
+    ind, all_bars = precompute_cached(df, tf, htf, keep_all=True)
+    bounds = split_bounds(ind)
+    ov_all = overlap(matrix(b.a for b in all_bars))
+    ov_setups = overlap(matrix(b.a for b in all_bars if max(b.a.bull_score, b.a.bear_score) >= 4))
+    ctx = [None] * len(ind)
+    runs = {"all six (>= 5 of 6, live rule)": (None, 5)}
+    runs.update({f"without {NAMES[v]} (>= 4 of 5)": (v, 4) for v in VOTES})
+    table, every = {}, {}
+    for name, (drop, need) in runs.items():
+        rows = simulate(ind, all_bars, tf, s, spec, events, {}, fine, setup=drop_one_setup(drop, need), ctx=ctx)
+        parts = by_split(rows, bounds)
+        every[name] = rows
+        table[name] = {"dropped": drop, **{k: stats(parts[k]) for k in ("train", "validation", "test")},
+                       "all": stats(rows)}
+    base = table["all six (>= 5 of 6, live rule)"]
+    names = list(table)
+    qs = bh_qvalues([table[k]["all"]["p_value"] for k in names])
+    redundant = []
+    for k, q in zip(names, qs):
+        table[k]["q_value"] = q
+        if table[k]["dropped"] and all(
+                table[k][p]["closed"] >= MIN_SELECT_TRADES and (table[k][p]["expectancy_r"] or -9) > (base[p]["expectancy_r"] or -9)
+                for p in ("train", "validation")):
+            redundant.append(table[k]["dropped"])
+            table[k]["test_robustness"] = robustness(by_split(every[k], bounds)["test"], horizon=None)
+    report = {"timeframe": tf, "period": [ind["time"].iloc[0].isoformat(), ind["time"].iloc[-1].isoformat()],
+              "split": {k: [lo.isoformat(), hi.isoformat()] for k, (lo, hi) in bounds.items()},
+              "names": NAMES,
+              "overlap_all_candles": ov_all, "overlap_setups_4plus": ov_setups,
+              "rule": ("a vote is redundant only if removing it (>= 4 of the other 5) gives higher expectancy than the "
+                       "live rule on BOTH train and validation with >= 30 trades each; the final test is then checked once"),
+              "drop_one": table, "redundant_by_rule": redundant}
+    write_json(ROOT / "site" / "data" / f"votes_{tf}.json", _clean(report))
+    for label, ov in (("all candles", ov_all), ("setups with 4+ votes", ov_setups)):
+        print(f"\nOverlap ({label}, {ov['rows']} candle-sides): effective independent votes = {ov.get('effective_independent_votes')} of 6")
+        print("  how often each vote is on: " + ", ".join(f"{v} {100 * f:.0f}%" for v, f in ov["frequency"].items()))
+        for pr in ov["strongest_pairs"]:
+            print(f"  {pr['a']:10s} + {pr['b']:10s} phi={pr['phi']:+.2f}  P({pr['b']}|{pr['a']})={ov['p_b_given_a'][pr['a']][pr['b']]}")
+    print("\nDrop one vote:")
+    for k, v in table.items():
+        print(f"  {k:58s} train n={v['train']['closed']:3d} E={v['train']['expectancy_r']!s:7s} | valid n={v['validation']['closed']:3d} "
+              f"E={v['validation']['expectancy_r']!s:7s} | test n={v['test']['closed']:3d} E={v['test']['expectancy_r']!s:7s} | all n={v['all']['closed']} "
+              f"E={v['all']['expectancy_r']} {v['all']['verdict']} q={v['q_value']}")
+    print(f"Redundant by the rule: {redundant or 'none'}")
+    for k, v in table.items():
+        if "test_robustness" in v:
+            print(f"  {k}: final test {v['test_robustness']['verdict']} CI={v['test_robustness']['expectancy_block_ci95']}")
+    return report
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", choices=["history", "compare", "strategies", "regimes", "patterns", "events"])
+    p.add_argument("command", choices=["history", "compare", "strategies", "regimes", "votes", "patterns", "events"])
     p.add_argument("--tf", default="M15")
     p.add_argument("--bars", type=int, default=20000)
     p.add_argument("--demo", action="store_true", help="synthetic data (pipeline test only)")
@@ -413,7 +474,7 @@ def main(argv=None):
             cmd_history(source, s, HIGHER_TF[tf], max(1000, args.bars // (TIMEFRAME_MINUTES[HIGHER_TF[tf]] // TIMEFRAME_MINUTES[tf])))
         return
     spec = source.symbol_spec()
-    {"compare": lambda: cmd_compare(s, spec, tf), "strategies": lambda: cmd_strategies(s, spec, tf), "regimes": lambda: cmd_regimes(s, spec, tf),
+    {"compare": lambda: cmd_compare(s, spec, tf), "strategies": lambda: cmd_strategies(s, spec, tf), "regimes": lambda: cmd_regimes(s, spec, tf), "votes": lambda: cmd_votes(s, spec, tf),
      "patterns": lambda: cmd_patterns(s, spec, tf),
      "events": lambda: cmd_events(s, tf)}[args.command]()
 

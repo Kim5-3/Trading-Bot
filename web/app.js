@@ -398,6 +398,24 @@ async function renderResults() {
         </details>`).join("")}</div>`);
     } catch (e) { /* none */ }
     try {
+      const vt = await load(`votes_${tf}.json`);
+      const ov = vt.overlap_setups_4plus, nm = vt.names;
+      parts.push(`<h3 class="section">Six votes ${esc(tf)} · are they independent?</h3>
+        <div class="card"><p class="small">In setups with 4+ votes, the six votes are worth about
+        <b>${num(ov.effective_independent_votes, 1)} independent votes</b> (6 = all independent, 1 = all the same).</p>
+        <p class="small"><b>Votes that come together most:</b></p>${ov.strongest_pairs.slice(0, 3).map((pr) => `
+          <div class="row"><div>${esc(nm[pr.a])} + ${esc(nm[pr.b])}</div><div class="r">${num(pr.phi)}<div class="small muted">correlation</div></div></div>`).join("")}
+        <p class="small"><b>How often each vote is on</b> (setups with 4+ votes):</p>${Object.entries(ov.frequency).map(([k, f]) => `
+          <div class="row"><div>${esc(nm[k])}</div><div class="r">${Math.round(100 * f)}%</div></div>`).join("")}</div>
+        <div class="card"><h3>Remove one vote (need 4 of the other 5)</h3><p class="hint">${esc(vt.rule)}.</p>${Object.entries(vt.drop_one).map(([k, v]) => `
+          <details class="hist"><summary><div><b>${esc(k)}</b><div class="small muted">${v.all.closed} trades · ${esc(v.all.verdict)}</div></div>
+          <div class="r ${(v.all.expectancy_r ?? 0) < 0 ? "bad-text" : ""}">${v.all.expectancy_r === null ? "—" : num(v.all.expectancy_r) + "R"}<div class="small muted">${pct(v.all.win_rate)}</div></div></summary>
+          <p class="small">Train ${v.train.closed} trades, ${v.train.expectancy_r === null ? "—" : num(v.train.expectancy_r) + "R"} ·
+          validation ${v.validation.closed}, ${v.validation.expectancy_r === null ? "—" : num(v.validation.expectancy_r) + "R"} ·
+          final test ${v.test.closed}, ${v.test.expectancy_r === null ? "—" : num(v.test.expectancy_r) + "R"}</p></details>`).join("")}
+        <p class="small"><b>Redundant by the rule:</b> ${vt.redundant_by_rule.length ? vt.redundant_by_rule.map((k) => esc(nm[k])).join(", ") : "none"}</p></div>`);
+    } catch (e) { /* none */ }
+    try {
       const rg = await load(`regimes_${tf}.json`);
       for (const [name, st] of Object.entries(rg.sets)) {
         const w = st.test_with_block, wo = st.test_without_block;

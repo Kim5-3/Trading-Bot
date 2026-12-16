@@ -48,6 +48,8 @@ jobs:
         run: for TF in ${TFS//,/ }; do python -m goldbot.research strategies --tf "$TF"; done
       - name: Market regimes
         run: for TF in ${TFS//,/ }; do python -m goldbot.research regimes --tf "$TF"; done
+      - name: Six-vote independence
+        run: for TF in ${TFS//,/ }; do python -m goldbot.research votes --tf "$TF"; done
       - name: Pattern research
         run: for TF in ${TFS//,/ }; do python -m goldbot.research patterns --tf "$TF"; done
       - name: News reaction research
@@ -59,6 +61,7 @@ jobs:
             site/data/backtest_*.json
             site/data/strategies_*.json
             site/data/regimes_*.json
+            site/data/votes_*.json
             site/data/patterns_*.json
             site/data/events_research.json
           if-no-files-found: error

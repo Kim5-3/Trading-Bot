@@ -131,3 +131,14 @@ variant are **Inconclusive**; BUY + no chasing is **Promising but unconfirmed** 
 | Optional `block_regimes` filter (empty) | `config.yaml`, `signals.quality_filters` |
 
 Result (`docs/research/2026-12-16-regimes.md`): no regime meets the block rule, so nothing is blocked.
+
+**Step 4 – vote independence study, done 16 Dec 2026** (tests: 97 pass)
+
+| Item | Where |
+|---|---|
+| Vote vectors, overlap (phi, P(B given A)), effective independent votes | `votes.py` |
+| Remove-one-vote backtests with a pre-registered redundancy rule, q-values | `research votes`, Research workflow |
+| Results tab section "Six votes · are they independent?" | `web/app.js` |
+
+Result (`docs/research/2026-12-16-vote-independence.md`): in real setups the six votes are worth about 4.2
+independent votes (EMA trend and higher timeframe overlap most); no vote is redundant, so the live rules are unchanged.

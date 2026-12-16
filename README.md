@@ -242,7 +242,7 @@ Forecast/consensus numbers are not published by official sources, so "surprise" 
 python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt
 python -m goldbot --demo          # synthetic prices, app at http://127.0.0.1:8000
 python -m goldbot                 # real data (needs TWELVEDATA_API_KEY in .env)
-python -m pytest                  # 92 tests
+python -m pytest                  # 97 tests
 ```
 `data_source: mt5` also works on Windows with MetaTrader 5 (read-only; it never sends orders).
 
@@ -260,6 +260,7 @@ python -m pytest                  # 92 tests
 | `goldbot/evaluator.py`, `performance.py` | outcome rules, statistics with confidence ranges |
 | `goldbot/statistics.py` | verdicts, block bootstrap, Monte Carlo, q-values, by-year |
 | `goldbot/regime.py` | market regime label, volatility level, regime research helpers |
+| `goldbot/votes.py` | six-vote overlap and remove-one-vote research |
 | `goldbot/setups.py` | 14 independent strategy setups + gold context (previous day, Asian range, squeeze) |
 | `goldbot/exits.py` | research exit models: fixed, break-even, TP1/2/3 partials, ATR trailing |
 | `goldbot/engine.py` | one run: analyse → record → alert → evaluate → publish JSON |
@@ -285,6 +286,14 @@ Telegram alert adds one "Market:" line. The label is descriptive: it blocks sign
 in `block_regimes` in `config.yaml` (empty by default). `python -m goldbot.research regimes --tf H1` (also part of
 the Research button) measures the live rules and the BUY candidate per regime. A regime may be blocked only
 if it lost money on **both** train and validation with 30+ trades each; the final test then checks that rule once.
+
+## Are the six votes independent?
+
+`python -m goldbot.research votes --tf H1` (also part of the Research button) measures how often the votes
+come together and re-runs the strategy with each vote removed (4 of the other 5). On H1 2020–2026 the six votes
+are worth about **4.2 independent votes** in real setups (the EMA trend and higher-timeframe votes overlap
+most), and removing any one vote made the results worse, so the rules are unchanged
+(`docs/research/2026-12-16-vote-independence.md`).
 
 ## Data checks and cost stress test
 
