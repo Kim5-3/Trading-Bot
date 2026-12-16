@@ -67,7 +67,8 @@ GitHub's own schedule stays on as a backup. The app warns if the bot has not run
 yellow banner when it was used. Its 4-hour candles are built from 1-hour candles, and its prices are rejected if
 they are more than 3% from the last Twelve Data price (`backup_max_price_gap_pct`). Without the key nothing changes.
 The iTick dashboard shows an **expiry date** for the free plan: press *Renew* before it, or the backup stops
-(the bot keeps running on Twelve Data; the error says the iTick key was rejected). Tested Dec 2026: free plan
+(the bot keeps running on Twelve Data; the error says the iTick key was rejected). The backup is **off** since
+16 Dec 2026 (`backup_source: none`); to use it again, renew the plan and set `backup_source: itick`. Tested Dec 2026: free plan
 uses `api-free.itick.org`, returns at most 500 candles per request, prices matched Twelve Data within about $1.
 
 **10. Privacy (recommended).** The app site is public. By default the published data leaves out your balance,
@@ -111,7 +112,7 @@ Keep a copy: if the key is lost or changed, the run stops instead of silently st
 - **News dates and expiry reminders:** the Calendar tab shows how far ahead the bot knows each kind of news (Fed
   decisions, CPI, jobs report, PPI, PCE) with a link to the official schedule. Telegram warns once when a kind has
   less than 30 days of dates left, so you can copy the next ones into `events.yaml`. `expiry_reminders` in
-  `config.yaml` lists dates when something runs out (iTick plan, the GitHub token used by cron-job.org); System
+  `config.yaml` lists dates when something runs out (e.g. the GitHub token used by cron-job.org); System
   health shows the days left and Telegram reminds you 30, 7 and 1 days before (`notify_reminders`).
 - **Balances (Journal tab, saved on the phone only):** the **Bot paper account** starts from a balance, date and
   risk % you choose and updates by itself whenever a signal closes: lot size from the balance at that moment (your

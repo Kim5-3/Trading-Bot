@@ -136,7 +136,11 @@ function health() {
   (s.data_notes || []).forEach((x) => add("Market gap", "info", x));
   const src = (s.events && s.events.sources) || [];
   const bad = src.filter((x) => /blocked|unavailable|fail|error|stale/i.test(x));
-  add("News calendar", bad.length ? "warn" : "ok", bad.length ? bad.join("; ") : (src.join("; ") || "Loaded"));
+  const covered = ((s.events && s.events.coverage) || []).length && s.events.coverage.every((c) => c.state === "ok");
+  // A blocked download only matters if the dates it would give are missing; the News dates check below says so.
+  if (bad.length && covered) add("News calendar", "info", bad.map((x) => x.replace(/; add CPI\/NFP dates to events\.yaml$/, "")).join("; ")
+    + " – the dates typed into events.yaml are used instead");
+  else add("News calendar", bad.length ? "warn" : "ok", bad.length ? bad.join("; ") : (src.join("; ") || "Loaded"));
   const cov = (s.events && s.events.coverage) || [];
   if (cov.length) {
     const short = cov.filter((c) => c.state !== "ok");

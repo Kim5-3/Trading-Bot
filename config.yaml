@@ -4,7 +4,7 @@
 symbol: XAU/USD
 data_source: twelvedata        # twelvedata (free key) | mt5 (Windows only) | demo (synthetic)
 publish_account_details: false # false = balance, lot sizes and $ amounts stay off the public app data (Telegram keeps them)
-backup_source: itick          # used only if Twelve Data fails and the ITICK_API_KEY secret is set; none = off
+backup_source: none           # off since 16 Dec 2026 (iTick free plan ran out); itick = use iTick if Twelve Data fails
 backup_max_price_gap_pct: 3.0  # ignore backup prices this far (%) from the last Twelve Data price
 timeframes: [H1]               # setup timeframes; each is confirmed by its higher timeframe (M15->H1, H1->H4)
                                # M15 removed 7 Dec 2026: research on 3.6 years showed it loses after costs
@@ -84,9 +84,6 @@ weekly_report_hour_utc: 20
 # Dates when something the bot needs runs out. Shown in the app (More -> System health) with the
 # days left; Telegram reminds you 30, 7 and 1 days before. Update the date after you renew.
 expiry_reminders:
-  - name: iTick free plan (backup prices)
-    date: 2026-12-14
-    note: Renew the free plan on itick.org, then change this date
   - name: GitHub token used by cron-job.org (15-min timer)
     date: 2027-12-06
     note: Make a new token on GitHub and paste it into the cron-job.org job
