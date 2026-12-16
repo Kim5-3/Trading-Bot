@@ -69,6 +69,7 @@ notify_no_trade: true          # also alert setups blocked by the risk limit (ba
 notify_outcomes: true
 notify_invalidated: true
 notify_too_late: true         # one alert if an active signal runs past its entry limit
+notify_forward_status: true   # alert when a forward test or the live rules move up or down a status
 notify_events: true
 notify_volatility: true
 notify_data_problems: true

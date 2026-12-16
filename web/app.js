@@ -359,6 +359,22 @@ function robustBlock(title, rb) {
     <p class="hint">Says how much of the past could be luck. It does not predict the future.</p></div>`;
 }
 
+const PROMO_CLASS = { "ELIGIBLE FOR REVIEW": "ok", "SUPPORTED": "ok", "ON TRACK": "neutral", "FORWARD TESTING": "neutral",
+  "UNDER WATCH": "maybe", "DEMOTED": "no" };
+
+function promoBlock(title, pr) {
+  if (!pr) return "";
+  const hist = (pr.history || []).slice(-5).map((h) => `${esc(h.status)} (${esc(String(h.time).slice(0, 10))}, ${h.closed} closed)`).join(" → ");
+  return `<div class="card"><h3>${esc(title)}</h3>
+    <div class="status ${PROMO_CLASS[pr.status] || "neutral"}">${esc(pr.status)}</div>
+    <p class="small">${esc(pr.explain)}</p>
+    ${pr.warnings && pr.warnings.length ? `<p class="small warn-text">Warning: ${pr.warnings.map(esc).join("; ")}</p>` : ""}
+    <p class="small"><b>Promotion requirements: ${pr.gates_passed} of ${pr.gates_total}</b></p>
+    <ul class="checklist">${pr.gates.map((g) => `<li class="ck-${g.ok ? "ok" : "fail"}"><span class="mark">${g.ok ? "✓" : "✗"}</span>
+      <div><b>${esc(g.gate)}</b><div class="small">${esc(g.detail)}</div></div></li>`).join("")}</ul>
+    ${hist ? `<p class="small muted">History: ${hist}</p>` : ""}</div>`;
+}
+
 function statBlock(title, s) {
   if (!s) return "";
   return `<div class="card"><h3>${esc(title)}</h3>${s.closed ? verdictTag(s.verdict) : ""}<div class="grid">
@@ -390,13 +406,15 @@ async function renderResults() {
   } catch (e) { parts.push(`<p class="muted">No live results yet.</p>`); }
   try {
     const tr = await load("tracking.json");
-    parts.push(`<h3 class="section">Forward test (tracking only – not signals)</h3><div class="card"><p class="hint">${esc(tr.note)}</p></div>`);
+    parts.push(`<h3 class="section">Forward test (tracking only – not signals)</h3><div class="card"><p class="hint">${esc(tr.note)}</p>
+      <p class="hint">Reaching 100 trades is not enough: every requirement must pass, and nothing switches on by itself. Statuses drop automatically when results get worse.</p></div>`,
+      promoBlock("Live six-vote rules · health", tr.live_rules));
     for (const [name, v] of Object.entries(tr.setups)) {
       const target = v.target || 100, done = Math.min(v.stats.closed || 0, target);
       if (v.verdict) parts.push(`<div class="card"><h3>${esc(name)} · progress</h3>
         <progress class="bar" value="${done}" max="${target}"></progress>
         <p class="small">${done} of ${target} closed trades needed before judging.</p>
-        <p class="small"><b>Verdict:</b> ${esc(v.verdict)}</p></div>`);
+        <p class="small"><b>Verdict:</b> ${esc(v.verdict)}</p></div>`, promoBlock(`${name} · status`, v.promotion));
       parts.push(statBlock(`${name} · ${v.timeframes.join(", ")}${v.htf_filter ? " · HTF filter" : ""}`, v.stats),
         robustBlock(`${name} · could it be luck?`, v.robustness));
       const ref = (tr.backtest_reference || {})[name];

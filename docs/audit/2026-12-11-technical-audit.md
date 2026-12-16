@@ -154,3 +154,14 @@ independent votes (EMA trend and higher timeframe overlap most); no vote is redu
 | `max_price_discrepancy` setting (USD, default 1.0) | `config.yaml` |
 
 The data-quality check now runs before the checklist, so a failed check on the signal's timeframe shows as PRICE DISCREPANCY.
+
+**Step 6 – forward-test promotion and demotion, done 16 Dec 2026** (tests: 117 pass)
+
+| Item | Where |
+|---|---|
+| Statuses FORWARD TESTING / ON TRACK / ELIGIBLE FOR REVIEW / UNDER WATCH / DEMOTED, recalculated every run | `promotion.assess` |
+| Six promotion requirements (sample, streak-aware edge, doubled costs, stability, regimes, backtest agreement); 100 trades alone is never enough | `promotion.assess` |
+| Automatic downgrade, status history, one Telegram alert per change; never enables alerts by itself | `engine._promotion` |
+| Same health check for the live six-vote rules ("SUPPORTED") | `tracking.json` → `live_rules` |
+| Immutable forward-test records: SQLite triggers block edits to the original signal, changes to closed results and deletes; signal conditions recorded | `db.py`, `engine._track` |
+| Results tab: status, requirement checklist, history | `web/app.js` |

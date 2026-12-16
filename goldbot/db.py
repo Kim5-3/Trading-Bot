@@ -34,8 +34,21 @@ CREATE TABLE IF NOT EXISTS tracked (
     entry REAL NOT NULL, sl REAL NOT NULL, tp REAL NOT NULL, spread REAL, slippage REAL, commission_per_lot REAL,
     entry_time TEXT NOT NULL, expires_at TEXT NOT NULL,
     outcome TEXT NOT NULL DEFAULT 'OPEN', outcome_time TEXT, exit_price REAL, exit_kind TEXT, r_multiple REAL,
+    conditions TEXT,
     UNIQUE(setup, timeframe, candle_time, direction)
 );
+-- Forward-test records are immutable: the original signal can never be edited, a closed result never
+-- changed, and no row deleted. Only an OPEN row may receive its outcome once.
+CREATE TRIGGER IF NOT EXISTS tracked_original_immutable
+BEFORE UPDATE OF setup, created_at, timeframe, candle_time, direction, htf_trend, regime, session, entry, sl, tp,
+    spread, slippage, commission_per_lot, entry_time, expires_at, conditions ON tracked
+BEGIN SELECT RAISE(ABORT, 'forward-test records are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS tracked_result_final
+BEFORE UPDATE OF outcome, outcome_time, exit_price, exit_kind, r_multiple ON tracked WHEN OLD.outcome != 'OPEN'
+BEGIN SELECT RAISE(ABORT, 'forward-test results are final once closed'); END;
+CREATE TRIGGER IF NOT EXISTS tracked_no_delete
+BEFORE DELETE ON tracked
+BEGIN SELECT RAISE(ABORT, 'forward-test records cannot be deleted'); END;
 CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS alerts (key TEXT PRIMARY KEY, sent_at TEXT NOT NULL);
 """
@@ -73,6 +86,10 @@ class Database:
             cols = {r[1] for r in c.execute("PRAGMA table_info(signals)")}
             if "entry_time" not in cols:  # v1 schema: keep old rows, never delete data
                 c.execute("ALTER TABLE signals RENAME TO signals_v1")
+        if "tracked" in tables:
+            cols = {r[1] for r in c.execute("PRAGMA table_info(tracked)")}
+            if "conditions" not in cols:  # signal conditions recorded from Dec 2026; older rows stay NULL
+                c.execute("ALTER TABLE tracked ADD COLUMN conditions TEXT")
         if "settings" in tables:
             c.execute("DROP TABLE settings")  # v1 dashboard settings; settings now live in config.yaml
 

@@ -26,7 +26,7 @@ from .indicators import MIN_BARS, add_indicators
 from .notifier import Notifier, format_signal
 from .performance import performance, stats
 from .statistics import robustness
-from . import checklist, quality
+from . import checklist, promotion, quality
 from .markethours import market_state  # noqa: F401  (re-exported for callers and tests)
 from .risk import (NO_TRADE_COUNT, NO_TRADE_DAILY, NO_TRADE_EVENT, NO_TRADE_RISK, NO_TRADE_STREAK, OK, entry_check, net_r,
                    plan_trade, time_block)
@@ -42,6 +42,8 @@ APP_VERSION = "2026.12.11"   # bump when the published data format or app behavi
 # Backtest reference for the forward test (final unseen test, Aug 2025 - Dec 2026). Used only to compare.
 TRACK_REFERENCE = {"Volatility squeeze breakout": 0.19, "Six-vote BUY (no chasing)": 0.26}
 TRACK_TARGET = 100   # closed trades before judging
+LIVE_REFERENCE = 0.10  # live six-vote rules, H1 2020-2026 backtest (336 trades, docs/research/2026-12-12-robustness.md)
+LIVE_NAME = "Live six-vote rules"
 
 
 def forward_verdict(st: dict, reference: float | None) -> str:
@@ -485,7 +487,12 @@ class Engine:
                 "candle_time": a.candle_time, "direction": d, "htf_trend": a.htf_trend, "regime": a.regime,
                 "session": session_of(now), "entry": plan.entry, "sl": plan.sl, "tp": plan.tp,
                 "spread": plan.spread, "slippage": s.slippage, "commission_per_lot": s.commission_per_lot,
-                "entry_time": now.isoformat(timespec="seconds"), "expires_at": expires.isoformat(timespec="seconds")})
+                "entry_time": now.isoformat(timespec="seconds"), "expires_at": expires.isoformat(timespec="seconds"),
+                "conditions": json.dumps({"rule": (SETUPS[name].__doc__ or "").strip(), "score": max(a.bull_score, a.bear_score),
+                                          "votes": a.bull_reasons if d == "BUY" else a.bear_reasons,
+                                          "regime": a.regime_info, "session": session_of(now),
+                                          "htf_trend": a.htf_trend, "sl_basis": plan.sl_basis,
+                                          "atr": round(float(row["atr"]), 2)})})
             if rid:
                 log.info("Tracking %s %s %s #%s (forward test, no alert)", name, tf, d, rid)
 
@@ -547,7 +554,10 @@ class Engine:
         write_json(d / "signals.json", _clean(pub(rows[-300:][::-1])))
         write_json(d / "performance.json", _clean(pub(performance(rows))))
         tracked = self.db.tracked()
+        promo = self._promotion(now, rows, tracked)
         write_json(d / "tracking.json", _clean(pub({
+            "promotion_rules": promotion.__doc__.strip(),
+            "live_rules": promo[LIVE_NAME],
             "note": ("Forward test: research candidates recorded live on NEW data, without alerts. Not trade "
                      "signals. Judge only after 100+ closed trades."),
             "setups": {name: {"timeframes": s.track_timeframes, "htf_filter": s.track_require_htf,
@@ -555,7 +565,8 @@ class Engine:
                               "stats": (st := stats([r for r in tracked if r["setup"] == name])),
                               "robustness": robustness([r for r in tracked if r["setup"] == name]),
                               "target": TRACK_TARGET, "reference_r": TRACK_REFERENCE.get(name),
-                              "verdict": forward_verdict(st, TRACK_REFERENCE.get(name))}
+                              "verdict": forward_verdict(st, TRACK_REFERENCE.get(name)),
+                              "promotion": promo[name]}
                        for name in s.track_setups},
             "backtest_reference": {"Volatility squeeze breakout": (
                 "H1 with HTF filter, final test Aug 2025 - Dec 2026 (unseen): +0.19R per trade, win rate 44%, 95% range -0.09 to +0.48, "
@@ -566,6 +577,34 @@ class Engine:
             "trades": tracked[-200:][::-1]})))
         if self.memlog:
             write_json(d / "log.json", list(self.memlog.lines)[::-1])
+
+    def _promotion(self, now, rows, tracked) -> dict:
+        """Promotion / demotion status for each forward test and a health status for the live rules.
+        Status changes are stored with their time and alerted once (never switches anything on)."""
+        s = self.s
+        done = lambda rs: sorted([r for r in rs if r.get("outcome") in ("WIN", "LOSS", "EXPIRED")],
+                                 key=lambda r: r.get("outcome_time") or "")
+        out = {LIVE_NAME: promotion.assess(done(rows), LIVE_REFERENCE, live=True)}
+        for name in s.track_setups:
+            out[name] = promotion.assess(done([r for r in tracked if r["setup"] == name]), TRACK_REFERENCE.get(name))
+        for name, res in out.items():
+            key = f"promotion:{name}"
+            prev = self.db.get(key) or {}
+            hist = prev.get("history", [])
+            if prev.get("status") != res["status"]:
+                hist = (hist + [{"time": now.isoformat(timespec="seconds"), "status": res["status"],
+                                 "closed": res["closed"]}])[-20:]
+                move = promotion.changed(prev.get("status"), res["status"])
+                if move and s.notify_forward_status and self.db.alert_once(f"{key}:{res['status']}:{res['closed']}"):
+                    arrow = "⬆️" if move == "up" else "⬇️"
+                    why = ("; ".join(res["warnings"]) if res["warnings"] else
+                           f"{res['gates_passed']}/{res['gates_total']} requirements met")
+                    self.notifier.send(f"{arrow} {name}: {prev['status']} → {res['status']} ({res['closed']} closed, {why}).\n"
+                                       f"{res['explain']}" + ("\nNothing changes automatically – alerts stay as they are."
+                                                              if name != LIVE_NAME else ""))
+                self.db.put(key, {"status": res["status"], "history": hist})
+            res["history"] = hist
+        return out
 
     def _daily_summary(self, now, rows):
         s = self.s
@@ -609,7 +648,10 @@ class Engine:
             lines.append(f"Forward test – {name}: {progress_bar(ts['closed'])}"
                          + (f" · {ts['expectancy_r']:+.2f}R per trade" if ts["closed"] else "")
                          + f" · {new} new this week")
-            lines.append(f"  Verdict: {forward_verdict(ts, TRACK_REFERENCE.get(name))}")
+            pr = promotion.assess(sorted([r for r in mine if r.get("outcome") in ("WIN", "LOSS", "EXPIRED")],
+                                         key=lambda r: r.get("outcome_time") or ""), TRACK_REFERENCE.get(name))
+            lines.append(f"  Status: {pr['status']} ({pr['gates_passed']}/{pr['gates_total']} requirements) · "
+                         f"{forward_verdict(ts, TRACK_REFERENCE.get(name))}")
         nxt = [e for e in getattr(self, "_last_events", [])
                if now <= e.dt <= now + timedelta(days=7) and e.impact == "high"]
         if nxt:

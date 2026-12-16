@@ -213,10 +213,28 @@ the **H1 volatility squeeze breakout** with the higher-timeframe filter (final t
 95% range −0.09 to +0.48, 91 trades; see `docs/research/`). The bot now records this setup live on new
 data, with the same rules as the research, and follows each trade to its stop, target or expiry. It
 **never sends alerts for it** and keeps it out of your signal history. The *Forward test* section of
-the Results tab shows a progress bar towards 100 closed trades and a plain verdict (too early, on track, below
-the backtest, or losing), and the Sunday Telegram report repeats it. After 100 or more closed trades, if the
-95% range is still above zero, it can be considered for real signals. Settings: `track_setups`,
-`track_timeframes`, `track_require_htf`.
+the Results tab shows a progress bar towards 100 closed trades and a plain verdict, and the Sunday Telegram
+report repeats it. Settings: `track_setups`, `track_timeframes`, `track_require_htf`.
+
+**Promotion and demotion** (`goldbot/promotion.py`). Reaching 100 trades is not enough. Each forward test has a
+status, recalculated every run:
+
+| Status | Meaning |
+|---|---|
+| FORWARD TESTING | fewer than 30 closed trades |
+| ON TRACK | no warning signs, not every requirement met yet |
+| ELIGIBLE FOR REVIEW | every requirement passes – you decide; nothing switches on by itself |
+| UNDER WATCH | average R at or below zero, or the last 30 trades below −0.25R (automatic downgrade) |
+| DEMOTED | the whole 95% range is below zero |
+
+Requirements: 100+ closed trades; streak-aware 95% range above zero; still positive with costs doubled; both
+halves of the forward test positive; no market regime with 15+ trades losing more than 0.2R per trade; at least
+half the backtest's average R. Every status change is kept with its date and alerted once in Telegram
+(`notify_forward_status`). The live six-vote rules get the same health check ("SUPPORTED" instead of eligible).
+
+Forward-test records are **immutable**: the database refuses edits to the original signal (setup, time,
+regime, entry, stop, target, costs and the recorded conditions – votes, score, rule, session), refuses changes to a
+closed result and refuses deletes. Only an open row receives its outcome, once.
 
 A second candidate is tracked the same way since 11 Dec 2026: **Six-vote BUY (no chasing)**, i.e. the live
 5/6 BUY only while price is within 1.5 ATR of EMA20, no SELLs. On H1 2020–2026 it made +0.44R per trade
@@ -242,7 +260,7 @@ Forecast/consensus numbers are not published by official sources, so "surprise" 
 python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt
 python -m goldbot --demo          # synthetic prices, app at http://127.0.0.1:8000
 python -m goldbot                 # real data (needs TWELVEDATA_API_KEY in .env)
-python -m pytest                  # 104 tests
+python -m pytest                  # 117 tests
 ```
 `data_source: mt5` also works on Windows with MetaTrader 5 (read-only; it never sends orders).
 
@@ -262,6 +280,7 @@ python -m pytest                  # 104 tests
 | `goldbot/regime.py` | market regime label, volatility level, regime research helpers |
 | `goldbot/votes.py` | six-vote overlap and remove-one-vote research |
 | `goldbot/checklist.py` | execution status and pre-entry checklist |
+| `goldbot/promotion.py` | forward-test promotion / demotion rules, live-rules health |
 | `goldbot/setups.py` | 14 independent strategy setups + gold context (previous day, Asian range, squeeze) |
 | `goldbot/exits.py` | research exit models: fixed, break-even, TP1/2/3 partials, ATR trailing |
 | `goldbot/engine.py` | one run: analyse → record → alert → evaluate → publish JSON |

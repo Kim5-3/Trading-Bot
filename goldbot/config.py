@@ -91,6 +91,7 @@ class Settings:
     notify_outcomes: bool = True
     notify_invalidated: bool = True
     notify_too_late: bool = True        # one alert when an active signal's price runs past its entry limit
+    notify_forward_status: bool = True  # alert when a forward test's (or the live rules') status changes
     notify_events: bool = True
     notify_volatility: bool = True
     notify_data_problems: bool = True

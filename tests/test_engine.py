@@ -370,3 +370,36 @@ def test_public_json_can_include_account_details(tmp_path):
     eng.run_once(WED)
     st = json.loads((tmp_path / "data" / "status.json").read_text(encoding="utf-8"))
     assert st["account"]["balance"] == s.account_balance and st["account_details_public"] is True
+
+
+def test_forward_status_published_and_downgrade_alerted_once(tmp_path):
+    s, src, db, n, eng = make(tmp_path, timeframes=["H1"], primary_timeframe="H1",
+                              track_setups=["Six-vote BUY (no chasing)"], track_timeframes=["H1"])
+    name = "Six-vote BUY (no chasing)"
+
+    def add(i, r):
+        rid = db.insert_tracked({"setup": name, "created_at": f"2026-10-01T{i % 24:02d}:00:00+00:00", "timeframe": "H1",
+                                 "candle_time": f"2026-10-{1 + i // 24:02d}T{i % 24:02d}:00:00+00:00", "direction": "BUY",
+                                 "entry": 2000.0, "sl": 1990.0, "tp": 2020.0, "spread": 0.25, "slippage": 0.1,
+                                 "entry_time": "2026-10-01T00:00:00+00:00", "expires_at": "2026-10-03T00:00:00+00:00"})
+        db.update_tracked(rid, outcome="WIN" if r > 0 else "LOSS", outcome_time=f"2026-10-{1 + i // 24:02d}T{i % 24:02d}:30:00+00:00",
+                          exit_price=2020.0 if r > 0 else 1990.0, exit_kind="TP" if r > 0 else "SL", r_multiple=r)
+
+    for i, r in enumerate([2.0, -1.0] * 20):           # 40 trades, +0.5R: on track
+        add(i, r)
+    src.now = WED
+    eng.run_once(WED)
+    tr = json.loads((tmp_path / "data" / "tracking.json").read_text(encoding="utf-8"))
+    pr = tr["setups"][name]["promotion"]
+    assert pr["status"] == "ON TRACK" and pr["history"][-1]["status"] == "ON TRACK"
+    assert tr["live_rules"]["status"] == "FORWARD TESTING" and "promotion_rules" in tr
+    for i in range(40, 72):                            # 32 straight losses: downgraded
+        add(i, -1.0)
+    for k in range(2):
+        later = WED + timedelta(minutes=1 + k)
+        src.now = later
+        eng.run_once(later)
+    msgs = [m for m in n.sent if name in m and "→" in m]
+    assert len(msgs) == 1 and "ON TRACK → UNDER WATCH" in msgs[0] and "⬇️" in msgs[0]
+    tr = json.loads((tmp_path / "data" / "tracking.json").read_text(encoding="utf-8"))
+    assert [h["status"] for h in tr["setups"][name]["promotion"]["history"]] == ["ON TRACK", "UNDER WATCH"]
