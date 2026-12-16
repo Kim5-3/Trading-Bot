@@ -26,7 +26,8 @@ from .config import HIGHER_TF, ROOT, TIMEFRAME_MINUTES, load_env, load_settings,
 from .datasource import DataSourceError, build_source, clean_candles
 from .engine import _clean, write_json
 from .evaluator import evaluate
-from .indicators import add_indicators, regime
+from .indicators import add_indicators
+from .regime import add_regime
 from .chartpatterns import detect_chart_patterns
 from .patterns import PATTERN_RULES, detect_patterns
 from .chartpatterns import PATTERN_RULES as CHART_RULES
@@ -99,7 +100,7 @@ def precompute_cached(df, tf, htf, keep_all=False):
     h.update(pd.util.hash_pandas_object(df[["time", "open", "high", "low", "close"]], index=False).values.tobytes())
     if htf is not None:
         h.update(pd.util.hash_pandas_object(htf[["time", "open", "high", "low", "close"]], index=False).values.tobytes())
-    for mod in ("signals", "structure", "patterns", "chartpatterns", "indicators", "backtest"):
+    for mod in ("signals", "structure", "patterns", "chartpatterns", "indicators", "regime", "backtest"):
         h.update((ROOT / "goldbot" / f"{mod}.py").read_bytes())
     h.update(f"{tf}{keep_all}".encode())
     path = ROOT / "research" / "cache" / f"pre_{tf}_{h.hexdigest()[:16]}.pkl"
@@ -223,7 +224,7 @@ def cmd_patterns(s, spec, tf):
     """Each directional pattern as its own trade idea: 1.5 ATR stop, 1:2 target, costs included.
     Context recorded so patterns can be judged in context, not in isolation."""
     df = _need(tf)
-    ind = add_indicators(df)
+    ind = add_regime(add_indicators(df))
     mins = TIMEFRAME_MINUTES[tf]
     rows = []
     for i in range(250, len(ind) - 1):
@@ -254,7 +255,7 @@ def cmd_patterns(s, spec, tf):
             r = net_r(d, plan.entry, out.exit_price, out.exit_kind, plan.sl_distance, s.slippage,
                       s.commission_per_lot, spec.tick_size, spec.tick_value)
             rows.append({"pattern": name, "kind": kind, "direction": d, "outcome": out.outcome, "r_multiple": r,
-                         "regime": regime(last), "with_trend": (ema_side == direction),
+                         "regime": last["regime"], "with_trend": (ema_side == direction),
                          "time": t_close.isoformat()})
     report = {"timeframe": tf, "bars": len(ind), "period": [df["time"].iloc[0].isoformat(), df["time"].iloc[-1].isoformat()],
               "method": "pattern direction, stop 1.5 ATR, target 1:2, spread+slippage+commission, SL+TP same candle = loss",
@@ -319,9 +320,82 @@ def cmd_events(s, tf):
     return report
 
 
+def regime_study(rows: list[dict], bounds: dict, min_trades: int = 30) -> dict:
+    """Results per regime and the pre-registered block rule: block a regime only if it lost money on BOTH
+    train and validation with >= min_trades each. The final test is then used once to check the rule."""
+    from .backtest import by_split
+    from .regime import LABELS, aligned
+    from .statistics import bh_qvalues, robustness
+    parts = by_split(rows, bounds)
+    dev = parts["train"] + parts["validation"]
+    keys = [k for k in LABELS if any(r["regime"] == k for r in rows)]
+    table = {}
+    for k in keys:
+        sel = lambda rs: [r for r in rs if r["regime"] == k]
+        table[k] = {"label": LABELS[k], **{p: stats(sel(parts[p])) for p in ("train", "validation", "test")},
+                    "all": stats(sel(rows)), "robustness": robustness(sel(rows), horizon=None)}
+    qs = bh_qvalues([table[k]["all"]["p_value"] for k in keys])
+    for k, q in zip(keys, qs):
+        table[k]["q_value"] = q
+    blocked = [k for k in keys if all(table[k][p]["closed"] >= min_trades and (table[k][p]["expectancy_r"] or 0) < 0
+                                      for p in ("train", "validation"))]
+    align = {}
+    for a in ("with", "against", "neutral"):
+        sel = [r for r in rows if aligned(r["regime"], r["direction"]) == a]
+        align[a] = {p: stats([r for r in by_split(sel, bounds)[p]]) for p in ("train", "validation", "test")}
+    test = parts["test"]
+    return {"by_regime": table, "alignment": align, "blocked_by_rule": blocked,
+            "development": stats(dev),
+            "test_without_block": stats(test),
+            "test_with_block": stats([r for r in test if r["regime"] not in blocked]),
+            "test_with_block_robustness": robustness([r for r in test if r["regime"] not in blocked], horizon=None)}
+
+
+def cmd_regimes(s, spec, tf):
+    """How the live rules and the BUY + no chasing candidate did in each market regime (regime.py)."""
+    from .backtest import VARIANTS, split_bounds
+    df = _need(tf)
+    htf = load_cached(HIGHER_TF[tf])
+    events, _ = _events_list(s, datetime.now(timezone.utc))
+    fine = load_cached("M5")
+    ind, all_bars = precompute_cached(df, tf, htf, keep_all=True)
+    bars = [b for b in all_bars if max(b.a.bull_score, b.a.bear_score) >= 3 or b.a.blockers]
+    bounds = split_bounds(ind)
+    live = simulate(ind, bars, tf, s, spec, events, VARIANTS["default (score>=5, 1:2, HTF filter)"], fine)
+    nc = simulate(ind, bars, tf, s, spec, events, VARIANTS["no chasing (<=1.5 ATR from EMA20)"], fine)
+    sets = {"Live rules (six votes, score >= 5, HTF filter)": live,
+            "BUY + no chasing (research candidate)": [r for r in nc if r["direction"] == "BUY"]}
+    counts = {}
+    for b in all_bars:
+        counts[b.a.regime] = counts.get(b.a.regime, 0) + 1
+    report = {"timeframe": tf, "period": [ind["time"].iloc[0].isoformat(), ind["time"].iloc[-1].isoformat()],
+              "split": {k: [lo.isoformat(), hi.isoformat()] for k, (lo, hi) in bounds.items()},
+              "candles_per_regime": counts,
+              "block_rule": ("a regime is blocked only if it lost money on BOTH train and validation with >= 30 trades "
+                             "each; the final test is used once to check the rule"),
+              "sets": {name: regime_study(rows, bounds) for name, rows in sets.items()}}
+    write_json(ROOT / "site" / "data" / f"regimes_{tf}.json", _clean(report))
+    total = sum(counts.values()) or 1
+    print("Candles per regime: " + ", ".join(f"{k} {100 * v / total:.0f}%" for k, v in sorted(counts.items())))
+    for name, st in report["sets"].items():
+        print(f"\n{name}")
+        for k, v in st["by_regime"].items():
+            rb = v["robustness"]
+            print(f"  {v['label']:26s} train n={v['train']['closed']:3d} E={v['train']['expectancy_r']!s:7s} | valid n={v['validation']['closed']:3d} "
+                  f"E={v['validation']['expectancy_r']!s:7s} | test n={v['test']['closed']:3d} E={v['test']['expectancy_r']!s:7s} | all {rb['verdict']} "
+                  f"CI={rb['expectancy_block_ci95']} q={v['q_value']}")
+        for a, v in st["alignment"].items():
+            print(f"  trade {a:8s} regime trend: " + " | ".join(f"{p} n={v[p]['closed']} E={v[p]['expectancy_r']}" for p in v))
+        print(f"  blocked by rule: {st['blocked_by_rule'] or 'none'}")
+        w, wo = st["test_with_block"], st["test_without_block"]
+        print(f"  final test without block n={wo['closed']} E={wo['expectancy_r']} | with block n={w['closed']} E={w['expectancy_r']} "
+              f"-> {st['test_with_block_robustness']['verdict']}")
+    return report
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", choices=["history", "compare", "strategies", "patterns", "events"])
+    p.add_argument("command", choices=["history", "compare", "strategies", "regimes", "patterns", "events"])
     p.add_argument("--tf", default="M15")
     p.add_argument("--bars", type=int, default=20000)
     p.add_argument("--demo", action="store_true", help="synthetic data (pipeline test only)")
@@ -339,7 +413,8 @@ def main(argv=None):
             cmd_history(source, s, HIGHER_TF[tf], max(1000, args.bars // (TIMEFRAME_MINUTES[HIGHER_TF[tf]] // TIMEFRAME_MINUTES[tf])))
         return
     spec = source.symbol_spec()
-    {"compare": lambda: cmd_compare(s, spec, tf), "strategies": lambda: cmd_strategies(s, spec, tf), "patterns": lambda: cmd_patterns(s, spec, tf),
+    {"compare": lambda: cmd_compare(s, spec, tf), "strategies": lambda: cmd_strategies(s, spec, tf), "regimes": lambda: cmd_regimes(s, spec, tf),
+     "patterns": lambda: cmd_patterns(s, spec, tf),
      "events": lambda: cmd_events(s, tf)}[args.command]()
 
 

@@ -13,6 +13,7 @@ const pct = (v) => (v === null || v === undefined ? "—" : v + "%");
 const ci = (c, suffix = "") => (c ? `${c[0]}${suffix} … ${c[1]}${suffix}` : "—");
 
 let status = null;
+const regimeStudies = {};   // timeframe -> regimes_<tf>.json (research), loaded once
 let tab = "signal";
 let selectedTf = localStorage.getItem("gold_tf");
 
@@ -165,12 +166,13 @@ function renderSignal() {
     <div class="grid">
       ${kv("Trend", cap(a.trend), a.trend === "bullish" ? "buy" : a.trend === "bearish" ? "sell" : "")}
       ${kv(`Higher TF (${a.htf})`, cap(a.htf_trend), a.htf_trend === "bullish" ? "buy" : a.htf_trend === "bearish" ? "sell" : "")}
-      ${kv("Regime", cap(a.regime))}${kv("Structure", cap(st.trend) + (st.choch ? " · CHoCH " + st.choch : st.bos ? " · BOS " + st.bos : ""))}
+      ${kv("Regime", (a.regime_info && a.regime_info.label) || cap(a.regime))}${kv("Structure", cap(st.trend) + (st.choch ? " · CHoCH " + st.choch : st.bos ? " · BOS " + st.bos : ""))}
       ${kv("Support", num(st.support) + (st.support_touches ? ` (${st.support_touches}×)` : ""))}
       ${kv("Resistance", num(st.resistance) + (st.resistance_touches ? ` (${st.resistance_touches}×)` : ""))}
       ${kv("Candle patterns", a.patterns.length ? a.patterns.map((x) => x.name).join(", ") : "None")}
       ${kv("Chart patterns", chart.length ? chart.join(", ") : "None")}
     </div>
+    ${regimeHtml(a)}
     <h3 class="mt">Votes · BUY ${a.bull_score} / SELL ${a.bear_score}</h3>
     ${reasons.length ? `<ul class="reasons">${reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>` : `<p class="muted">No confirming conditions.</p>`}
     ${a.blockers && a.blockers.length ? `<p class="hint bad-text">${a.blockers.map(esc).join("<br>")}</p>` : ""}
@@ -396,6 +398,24 @@ async function renderResults() {
         </details>`).join("")}</div>`);
     } catch (e) { /* none */ }
     try {
+      const rg = await load(`regimes_${tf}.json`);
+      for (const [name, st] of Object.entries(rg.sets)) {
+        const w = st.test_with_block, wo = st.test_without_block;
+        parts.push(`<h3 class="section">Regimes ${esc(tf)} · ${esc(name)}</h3>
+          <div class="card"><p class="hint">${esc(rg.block_rule)}.</p>${Object.entries(st.by_regime).map(([k, v]) => `
+          <details class="hist"><summary><div><b>${esc(v.label)}</b><div class="small muted">${v.all.closed} trades · ${esc(v.robustness.verdict)}</div></div>
+          <div class="r ${(v.all.expectancy_r ?? 0) < 0 ? "bad-text" : ""}">${v.all.expectancy_r === null ? "—" : num(v.all.expectancy_r) + "R"}<div class="small muted">${pct(v.all.win_rate)}</div></div></summary>
+          <p class="small">Train ${v.train.closed} trades, ${v.train.expectancy_r === null ? "—" : num(v.train.expectancy_r) + "R"} ·
+          validation ${v.validation.closed}, ${v.validation.expectancy_r === null ? "—" : num(v.validation.expectancy_r) + "R"} ·
+          final test ${v.test.closed}, ${v.test.expectancy_r === null ? "—" : num(v.test.expectancy_r) + "R"}</p>
+          <p class="small muted">Streak-aware 95% range ${ci(v.robustness.expectancy_block_ci95, "R")}${v.q_value == null ? "" : ` · q ${v.q_value}`}</p>
+          </details>`).join("")}
+          <p class="small"><b>Blocked by the rule:</b> ${st.blocked_by_rule.length ? st.blocked_by_rule.map((k) => esc(st.by_regime[k].label)).join(", ") : "none"}.
+          Final test without block: ${wo.closed} trades, ${wo.expectancy_r === null ? "—" : num(wo.expectancy_r) + "R"};
+          with block: ${w.closed} trades, ${w.expectancy_r === null ? "—" : num(w.expectancy_r) + "R"}.</p></div>`);
+      }
+    } catch (e) { /* none */ }
+    try {
       const pr = await load(`patterns_${tf}.json`);
       const list = Object.entries(pr.patterns).sort((x, y) => (y[1].all.expectancy_r ?? -9) - (x[1].all.expectancy_r ?? -9));
       parts.push(`<h3 class="section">Pattern research ${esc(tf)}</h3><div class="card"><p class="hint">${esc(pr.method)}</p>${list.map(([k, v]) => `
@@ -609,12 +629,39 @@ async function renderJournal() {
   });
 }
 
+function regimeHtml(a) {
+  const ri = a.regime_info;
+  if (!ri || !ri.key) return "";
+  const study = regimeStudies[selectedTf];
+  let past = "";
+  if (study) {
+    const live = Object.values(study.sets)[0];
+    const r = live && live.by_regime[ri.key];
+    if (r && r.all.closed) {
+      past = `<p class="small">Past ${esc(selectedTf)} signals in this regime (${esc(study.period[0].slice(0, 4))}–${esc(study.period[1].slice(0, 4))}):
+        ${r.all.closed} trades, ${pct(r.all.win_rate)} won, ${num(r.all.expectancy_r)}R average · <b>${esc(r.robustness.verdict)}</b></p>`;
+    }
+    if (live && live.blocked_by_rule && live.blocked_by_rule.includes(ri.key)) {
+      past += `<p class="small warn-text">The research found this regime losing on both test periods.</p>`;
+    }
+  }
+  return `<h3 class="mt">Market regime</h3>
+    <p><b>${esc(ri.label)}</b>${ri.volatility && ri.volatility !== "unknown" ? ` · ${esc(ri.volatility)} volatility` : ""}${ri.adx == null ? "" : ` · ADX ${num(ri.adx, 0)}`}</p>
+    <p class="small muted">${esc(ri.meaning)}</p>${past}`;
+}
+
+async function loadRegimeStudy(tf) {
+  if (!tf || tf in regimeStudies) return;
+  regimeStudies[tf] = null;
+  try { regimeStudies[tf] = await load(`regimes_${tf}.json`); if (tab === "signal") renderSignal(); } catch (e) { /* not run yet */ }
+}
+
 // ---------------------------------------------------------------- loop
 async function refresh() {
   try {
     status = await load("status.json");
     renderHeader();
-    if (tab === "signal") renderSignal();
+    if (tab === "signal") { renderSignal(); loadRegimeStudy(selectedTf); }
     else if (tab === "history") await renderHistory();
     else if (tab === "results") await renderResults();
     else if (tab === "calendar") renderCalendar();

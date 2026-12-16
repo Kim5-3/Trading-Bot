@@ -242,7 +242,7 @@ Forecast/consensus numbers are not published by official sources, so "surprise" 
 python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt
 python -m goldbot --demo          # synthetic prices, app at http://127.0.0.1:8000
 python -m goldbot                 # real data (needs TWELVEDATA_API_KEY in .env)
-python -m pytest                  # 84 tests
+python -m pytest                  # 92 tests
 ```
 `data_source: mt5` also works on Windows with MetaTrader 5 (read-only; it never sends orders).
 
@@ -259,6 +259,7 @@ python -m pytest                  # 84 tests
 | `goldbot/events.py` | FOMC/BLS/manual calendar, news windows |
 | `goldbot/evaluator.py`, `performance.py` | outcome rules, statistics with confidence ranges |
 | `goldbot/statistics.py` | verdicts, block bootstrap, Monte Carlo, q-values, by-year |
+| `goldbot/regime.py` | market regime label, volatility level, regime research helpers |
 | `goldbot/setups.py` | 14 independent strategy setups + gold context (previous day, Asian range, squeeze) |
 | `goldbot/exits.py` | research exit models: fixed, break-even, TP1/2/3 partials, ATR trailing |
 | `goldbot/engine.py` | one run: analyse → record → alert → evaluate → publish JSON |
@@ -266,6 +267,24 @@ python -m pytest                  # 84 tests
 | `goldbot/cloud.py`, `main.py` | GitHub run / local preview |
 | `web/` | the iPhone app (static; reads `data/*.json`) |
 | `.github/workflows/` | the 15-minute bot and the research button |
+
+## Market regime
+
+Every analysis labels the market (`goldbot/regime.py`, uses only closed candles, no look-ahead):
+
+| Regime | Rule (checked in this order) |
+|---|---|
+| High volatility | ATR in the top 5% of the last 250 candles, or the candle's range > 3 ATR |
+| Squeeze | Bollinger Bands (20, 2) inside Keltner Channels (EMA20 ± 1.5 ATR) |
+| Trending up / down | ADX ≥ 25, +DI/−DI agree, price and EMA20 on the same side of EMA50 |
+| Ranging | ADX < 20 |
+| Mixed / changing | anything else |
+
+The Signal tab shows the regime, what it means, the volatility level and how past signals did in it; the
+Telegram alert adds one "Market:" line. The label is descriptive: it blocks signals only for regimes listed
+in `block_regimes` in `config.yaml` (empty by default). `python -m goldbot.research regimes --tf H1` (also part of
+the Research button) measures the live rules and the BUY candidate per regime. A regime may be blocked only
+if it lost money on **both** train and validation with 30+ trades each; the final test then checks that rule once.
 
 ## Data checks and cost stress test
 

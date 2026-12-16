@@ -1,7 +1,7 @@
 """Technical indicators (custom pandas implementations; Wilder smoothing where standard).
 
 Chosen to give *independent* information, not many copies of the same signal:
-  trend      EMA 20/50/200, ADX(14) (+DI/-DI) for trend strength / regime
+  trend      EMA 20/50/200, ADX(14) (+DI/-DI) for trend strength (regimes: regime.py)
   momentum   RSI(14), MACD(12,26,9)            (Stochastic/CCI/Williams %R would duplicate RSI)
   volatility ATR(14), Bollinger(20,2) bandwidth
   volume     tick-volume 20-bar average and spike ratio (when the feed provides volume)
@@ -74,14 +74,6 @@ def add_indicators(df: pd.DataFrame) -> pd.DataFrame:
     out["vol_ma"] = vol.rolling(20).mean()
     out["vol_ratio"] = (vol / out["vol_ma"]).where(out["vol_ma"] > 0)
     return out
-
-
-def regime(row) -> str:
-    """'trending' / 'ranging' / 'transition' from ADX."""
-    a = row.get("adx") if hasattr(row, "get") else row["adx"]
-    if a is None or pd.isna(a):
-        return "unknown"
-    return "trending" if a >= 25 else "ranging" if a < 18 else "transition"
 
 
 MIN_BARS = 250  # warm-up before signals; live fetches 1000 candles so EMA200 is settled

@@ -43,6 +43,9 @@ def format_signal(symbol: str, analysis: dict, plan: dict, final_action: str, si
     tf = analysis["timeframe"]
     head = f"{'🟢' if d == 'BUY' else '🔴'} {d} SIGNAL" if final_action in ("BUY", "SELL") else f"⚪ NO TRADE ({d} setup)"
     lines = [head, f"{symbol} {tf} · score {analysis['score']}/6 · {analysis['htf']} {analysis['htf_trend']}"]
+    ri = analysis.get("regime_info") or {}
+    if ri.get("label"):
+        lines.append(f"Market: {ri['label']}" + (f", {ri['volatility']} volatility" if ri.get("volatility") not in (None, "unknown") else ""))
     lines += [f"Entry {plan['entry']:.2f}"]
     if plan.get("entry_limit"):
         lines.append(f"Don't enter {'above' if d == 'BUY' else 'below'} {plan['entry_limit']:.2f} (too late after that)")

@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass, field
 import pandas as pd
 
 from .chartpatterns import detect_chart_patterns
-from .indicators import regime
+from .regime import describe as describe_regime
 from .patterns import detect_patterns
 from .structure import analyze_structure
 
@@ -41,6 +41,7 @@ class Analysis:
     htf: str | None = None
     htf_trend: str = "unknown"
     regime: str = "unknown"
+    regime_info: dict = field(default_factory=dict)
     stop_anchor: float | None = None  # structural level the stop should sit beyond
     invalidation: list[str] = field(default_factory=list)
     structure: dict = field(default_factory=dict)
@@ -88,6 +89,8 @@ def quality_filters(a: "Analysis", s, close_time) -> list[str]:
     if sess not in s.sessions:
         out.append(f"Session filter: {sess} not in allowed sessions")
     adx = a.indicators.get("adx")
+    if a.regime in getattr(s, "block_regimes", ()):
+        out.append(f"Regime filter: {a.regime_info.get('label', a.regime)}")
     if s.min_adx and (adx is None or adx < s.min_adx):
         out.append(f"Trend too weak: ADX {adx if adx is None else round(adx)} < {s.min_adx:g}")
     atr, ema20 = a.indicators.get("atr"), a.indicators.get("ema20")
@@ -200,6 +203,7 @@ def analyze(df: pd.DataFrame, timeframe: str, htf_closed: pd.DataFrame | None = 
     if direction:
         invalid.append("An opposite signal appears on this timeframe")
 
+    reg = describe_regime(df)
     ema_side = ("bullish" if close > last.ema50 > last.ema200 else
                 "bearish" if close < last.ema50 < last.ema200 else "sideways")
 
@@ -208,7 +212,7 @@ def analyze(df: pd.DataFrame, timeframe: str, htf_closed: pd.DataFrame | None = 
         action=action, grade=grade, score=score, direction=direction, bull_score=bull, bear_score=bear,
         bull_reasons=votes["BUY"], bear_reasons=votes["SELL"], blockers=blockers,
         trend=ema_side if ema_side == st.trend or st.trend == "sideways" else "sideways",
-        htf=htf_name, htf_trend=htf, regime=regime(last), stop_anchor=_f(anchor, 2), invalidation=invalid,
+        htf=htf_name, htf_trend=htf, regime=reg["key"], regime_info=reg, stop_anchor=_f(anchor, 2), invalidation=invalid,
         structure=st.summary(),
         indicators={k: _f(last.get(k)) for k in ("ema20", "ema50", "ema200", "rsi", "macd", "macd_signal",
                                                   "macd_hist", "atr", "adx", "bb_width", "vol_ratio")},

@@ -53,6 +53,7 @@ class Settings:
     sessions: list[str] = field(default_factory=lambda: list(SESSIONS))  # sessions allowed to signal (UTC)
     min_adx: float = 0.0                # trend strength required (ADX); 0 = off
     max_extension_atr: float = 0.0      # skip if price is more than this x ATR from EMA20 (chasing); 0 = off
+    block_regimes: list[str] = field(default_factory=list)  # regimes (goldbot/regime.py) that block signals
     require_trend_vote: bool = False    # the EMA20>50>200 trend vote must be one of the votes
 
     # ---- forward test: setups tracked live WITHOUT alerts, to check research candidates on new data
@@ -145,6 +146,9 @@ def validate(s: Settings) -> None:
     for tf in s.track_timeframes:
         if tf not in HIGHER_TF or TIMEFRAME_MINUTES[tf] > 60:
             raise ValueError("config: track_timeframes must be M5, M15, M30 or H1")
+    from .regime import LABELS as REGIMES
+    if any(x not in REGIMES or x == "unknown" for x in s.block_regimes):
+        raise ValueError(f"config: block_regimes must be from {[k for k in REGIMES if k != 'unknown']}")
     if not s.sessions or any(x not in SESSIONS for x in s.sessions):
         raise ValueError(f"config: sessions must be a non-empty list from {list(SESSIONS)}")
     if s.watch_score > s.min_score:

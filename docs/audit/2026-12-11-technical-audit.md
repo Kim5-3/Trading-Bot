@@ -120,3 +120,14 @@ data on `gh-pages`. Claims below were checked in the source, not taken from the 
 Real H1 results (see `docs/research/2026-12-12-robustness.md`): the default rules and the whole "no chasing"
 variant are **Inconclusive**; BUY + no chasing is **Promising but unconfirmed** (92 trades, streak-aware range
 +0.13..+0.75R, q ≈ 0.03 after 34 comparisons) – **but 2026 was negative for every version**, including the candidate.
+
+**Step 3 – regime engine, done 16 Dec 2026** (tests: 92 pass)
+
+| Item | Where |
+|---|---|
+| Regime per candle: high volatility, squeeze, trending up/down, ranging, mixed; volatility level; no look-ahead | `regime.py` (`add_regime`, fast `describe` for live, tested equal) |
+| Shown on the Signal tab (meaning + past results in that regime), in Telegram and in Results | `web/app.js`, `notifier.py` |
+| Research per regime with a pre-registered block rule (lost on train AND validation, 30+ trades each) | `research regimes`, Research workflow |
+| Optional `block_regimes` filter (empty) | `config.yaml`, `signals.quality_filters` |
+
+Result (`docs/research/2026-12-16-regimes.md`): no regime meets the block rule, so nothing is blocked.

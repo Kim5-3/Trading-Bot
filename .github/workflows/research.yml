@@ -46,6 +46,8 @@ jobs:
         run: for TF in ${TFS//,/ }; do python -m goldbot.research compare --tf "$TF"; done
       - name: Independent strategies (each setup alone)
         run: for TF in ${TFS//,/ }; do python -m goldbot.research strategies --tf "$TF"; done
+      - name: Market regimes
+        run: for TF in ${TFS//,/ }; do python -m goldbot.research regimes --tf "$TF"; done
       - name: Pattern research
         run: for TF in ${TFS//,/ }; do python -m goldbot.research patterns --tf "$TF"; done
       - name: News reaction research
@@ -56,6 +58,7 @@ jobs:
           path: |
             site/data/backtest_*.json
             site/data/strategies_*.json
+            site/data/regimes_*.json
             site/data/patterns_*.json
             site/data/events_research.json
           if-no-files-found: error

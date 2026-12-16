@@ -35,6 +35,7 @@ require_htf_agreement: true
 sessions: [Asia, London, London/NY overlap, New York]
 min_adx: 0                     # e.g. 20 = only signal when the trend is strong
 max_extension_atr: 0           # e.g. 1.5 = skip if price ran > 1.5 ATR away from EMA20 (chasing)
+block_regimes: []              # e.g. [volatile] - only regimes the research found losing (research regimes)
 require_trend_vote: false      # true = EMA20 > EMA50 > EMA200 trend must agree
 
 # Forward test: research candidates recorded live WITHOUT alerts (Results tab -> Forward test).
