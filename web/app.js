@@ -82,6 +82,9 @@ function banners() {
   const e = s.events || {};
   if (e.blocking) out.push(`<div class="banner warn">📅 <b>${esc(e.blocking.name)}</b> at ${esc(when(e.blocking.time))} – new signals paused (${e.window.before} min before → ${e.window.after} min after).</div>`);
   else if (e.warning) out.push(`<div class="banner warn">📅 <b>${esc(e.warning.name)}</b> soon: ${esc(when(e.warning.time))}</div>`);
+  const pr = s.protection;
+  if (pr && PROT_STATE[pr.state] === "fail") out.push(`<div class="banner bad">🛡️ <b>${esc(pr.state)}</b> – ${esc(pr.reason)}</div>`);
+  else if (pr && pr.state === "CAUTION") out.push(`<div class="banner warn">🛡️ <b>Caution</b> – ${esc(pr.reason)}</div>`);
   (s.errors || []).forEach((x) => out.push(`<div class="banner bad">${esc(x)}</div>`));
   (s.data_warnings || []).forEach((x) => out.push(`<div class="banner warn">Data check: ${esc(x)}</div>`));
   if (s.data_backup) out.push(`<div class="banner warn">${esc(s.data_backup)} Prices may differ slightly from usual.</div>`);
@@ -113,8 +116,30 @@ function health() {
   const src = (s.events && s.events.sources) || [];
   const bad = src.filter((x) => /blocked|unavailable|fail|error|stale/i.test(x));
   add("News calendar", bad.length ? "warn" : "ok", bad.length ? bad.join("; ") : (src.join("; ") || "Loaded"));
+  const cov = (s.events && s.events.coverage) || [];
+  if (cov.length) {
+    const short = cov.filter((c) => c.state !== "ok");
+    add("News dates", short.some((c) => c.state === "fail") ? "fail" : short.length ? "warn" : "ok",
+      short.length ? short.map(coverText).join("; ") + " – add the next dates (Calendar tab)"
+        : `All kinds of news covered for at least 30 days (until ${dshort(cov.reduce((a, c) => (c.last < a ? c.last : a), cov[0].last))})`);
+  }
+  (s.reminders || []).forEach((r) => add(r.name, r.state, `${daysText(r.days_left)} (${r.date})` + (r.state !== "ok" && r.note ? ` – ${r.note}` : "")));
+  const pr = s.protection;
+  if (pr) add("Account protection", PROT_STATE[pr.state] || "info", `${pr.state}: ${pr.reason}`);
   add("Telegram alerts", s.telegram ? "ok" : "warn", s.telegram ? "On" : "Off – no phone alerts");
   return out;
+}
+
+const PROT_STATE = { NORMAL: "ok", CAUTION: "warn", "MARGIN WARNING": "warn", "DAILY LOSS LIMIT": "fail", "WEEKLY LOSS LIMIT": "fail", "TRADING DISABLED": "fail" };
+const STATE_CLS = { ok: "good-text", warn: "warn-text", fail: "bad-text", info: "muted" };
+const dshort = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
+function daysText(n) {
+  if (n == null) return "no dates";
+  if (n < 0) return `ran out ${-n} day${n === -1 ? "" : "s"} ago`;
+  return n === 0 ? "runs out today" : n === 1 ? "runs out tomorrow" : `${n} days left`;
+}
+function coverText(c) {
+  return c.last == null ? `${c.label}: no dates` : `${c.label}: ${daysText(c.days_left)} (last ${dshort(c.last)})`;
 }
 
 function healthSummary(items) {
@@ -157,6 +182,8 @@ function renderToday() {
     line("Paper account", `<a href="#journal">${esc(money(pr.balance))}</a>`, `${chg >= 0 ? "+" : ""}${esc(money(chg))} since ${esc(String(pLoad(PKEY).since).slice(0, 10))}`,
       chg >= 0 ? "good-text" : "bad-text");
   }
+  const pr = s.protection;
+  if (pr) line("Account protection", `<a href="#more">${esc(pr.state)}</a>`, esc(pr.reason), STATE_CLS[PROT_STATE[pr.state]] || "");
   const sum = healthSummary(health());
   line("System", `<a href="#more">${esc(sum.text)}</a>`, `last run ${esc(ago(s.updated_at))}`, sum.cls);
   if (tracking && tracking.setups) {
@@ -746,12 +773,29 @@ function renderCalendar() {
       <div class="row"><div><b>${esc(x.name)}</b><div class="small muted">${esc(x.source)}</div></div>
       <div class="r">${esc(when(x.time))}<div class="small ${x.impact === "high" ? "bad-text" : "muted"}">${esc(x.impact)} impact</div></div></div>`).join("")
       : `<p class="muted">No high/medium-impact events found in the next 7 days.</p>`}</div>
+    <div class="card"><h3>Dates known until</h3>${(e.coverage || []).map((c) => `
+      <div class="row"><div><b>${esc(c.label)}</b><div class="small muted">${c.source ? esc(c.source) : "no dates"} · <a href="${esc(c.official)}" target="_blank" rel="noopener">official schedule</a></div></div>
+      <div class="r">${esc(dshort(c.last))}<div class="small ${STATE_CLS[c.state]}">${esc(daysText(c.days_left))}</div></div></div>`).join("")}
+      <p class="hint">You get a Telegram reminder 30 days before a kind of news runs out. Fed meetings download automatically; copy CPI, jobs report, PPI and PCE dates into <b>events.yaml</b>.</p></div>
     <div class="card"><h3>News rule</h3><p class="small">New signals pause ${e.window ? e.window.before : "—"} min before until ${e.window ? e.window.after : "—"} min after each high-impact event.</p>
     <h3>Calendar sources</h3><ul class="reasons small">${(e.sources || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
     <p class="hint">Add CPI, NFP, PCE or GDP dates to <b>events.yaml</b> in your GitHub project if a source is blocked.</p></div>`;
 }
 
 // ---------------------------------------------------------------- more
+function protectionHtml() {
+  const pr = status.protection;
+  if (!pr) return "";
+  const bar = (used, limit) => `${num(used, 1)}% of ${num(limit, 1)}%`;
+  return `<div class="card"><h3>Account protection · <span class="${STATE_CLS[PROT_STATE[pr.state]] || ""}">${esc(pr.state)}</span></h3>
+    <p class="small">${esc(pr.reason)}${pr.since ? ` <span class="muted">(since ${esc(ago(pr.since))})</span>` : ""}</p>
+    ${(pr.other || []).length ? `<ul class="reasons small">${pr.other.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    <div class="row"><div>Lost today</div><div class="r">${bar(pr.day_used_pct, pr.daily_limit_pct)}</div></div>
+    <div class="row"><div>Lost this week</div><div class="r">${bar(pr.week_used_pct, pr.weekly_limit_pct)}</div></div>
+    <div class="row"><div>Losses in a row</div><div class="r">${esc(pr.streak)} of ${esc(pr.streak_limit)}</div></div>
+    <p class="hint">Counts only signals that were within your risk limits. Daily and weekly limits and the losing-streak pause stop new signals; the bot never touches your trades. Limits are in <b>config.yaml</b>.</p></div>`;
+}
+
 async function renderMore() {
   const s = status.settings || {}, acc = status.account || {};
   let logs = [];
@@ -760,6 +804,7 @@ async function renderMore() {
   const hl = health(), hs = healthSummary(hl);
   $("more").innerHTML = `
     <div class="card"><h3>System health · <span class="${hs.cls}">${esc(hs.text)}</span></h3>${checklistHtml(hl)}</div>
+    ${protectionHtml()}
     ${brokerHtml()}
     <div class="card"><h3>Appearance</h3><div class="seg" role="group" aria-label="Appearance">
       ${["auto", "light", "dark"].map((m) => `<button data-theme-mode="${m}" class="${m === mode ? "on" : ""}" aria-pressed="${m === mode}">${cap(m)}</button>`).join("")}
@@ -768,7 +813,7 @@ async function renderMore() {
       ${s.account_balance !== undefined ? kv("Balance", money(s.account_balance)) + kv("Risk per trade", s.risk_percent + "% = " + money(acc.risk_amount))
         : kv("Balance", "Private (not published)") + kv("Risk per trade", s.risk_percent + "%")}
       ${kv("Reward : risk", "1:" + s.reward_risk)}${kv("Stop", `structure, ${s.sl_min_atr}–${s.sl_max_atr}× ATR`)}
-      ${kv("Daily loss limit", s.daily_max_loss_percent + "%")}${kv("Max signals / day", s.max_signals_per_day)}
+      ${kv("Daily loss limit", s.daily_max_loss_percent + "%")}${kv("Weekly loss limit", s.weekly_max_loss_percent + "%")}${kv("Max signals / day", s.max_signals_per_day)}
       ${kv("Pause after losses", s.max_consecutive_losses + " in a row")}${kv("Leverage (margin check)", "1:" + s.leverage)}
       ${kv("Spread / slippage", "$" + num(s.assumed_spread) + " / $" + num(s.slippage))}${kv("Min score", s.min_score + "/6")}
     </div><p class="hint">Change these in config.yaml in your GitHub project (the GitHub iPhone app works). Takes effect on the next run.</p></div>

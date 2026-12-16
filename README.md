@@ -98,6 +98,16 @@ Keep a copy: if the key is lost or changed, the run stops instead of silently st
 - **Telegram** pings you for new signals, take profit or stop loss reached, invalidations, news
   warnings, data problems, a daily summary and a **Sunday weekly report** (last week, forward test,
   next week's news). Each alert is sent once. A one-time "Gold bot connected" message confirms the setup.
+- **Account protection:** one state for the whole account on Today, in More and in the signal checklist:
+  NORMAL, CAUTION (half a loss limit used, or one loss before the streak pause), MARGIN WARNING (the balance in
+  `config.yaml` is too small for 0.01 lot – follow on demo), DAILY LOSS LIMIT, WEEKLY LOSS LIMIT
+  (`weekly_max_loss_percent`, week starts Monday 00:00 UTC) or TRADING DISABLED (losing-streak pause). The limits
+  stop new signals only; the bot never touches a trade. Telegram tells you when the state changes (`notify_protection`).
+- **News dates and expiry reminders:** the Calendar tab shows how far ahead the bot knows each kind of news (Fed
+  decisions, CPI, jobs report, PPI, PCE) with a link to the official schedule. Telegram warns once when a kind has
+  less than 30 days of dates left, so you can copy the next ones into `events.yaml`. `expiry_reminders` in
+  `config.yaml` lists dates when something runs out (iTick plan, the GitHub token used by cron-job.org); System
+  health shows the days left and Telegram reminds you 30, 7 and 1 days before (`notify_reminders`).
 - **Balances (Journal tab, saved on the phone only):** the **Bot paper account** starts from a balance, date and
   risk % you choose and updates by itself whenever a signal closes: lot size from the balance at that moment (your
   Broker check's contract and lot sizes if set), result = R × lots × planned loss per lot, so it compounds. Signals

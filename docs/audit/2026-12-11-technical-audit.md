@@ -189,3 +189,11 @@ No external fonts or scripts: the strict Content-Security-Policy is unchanged.
 | Safety test: no MT5 order or position function anywhere in `goldbot/` or `web/` | `test_no_order_functions_anywhere` |
 
 All eight steps of the upgrade plan are done.
+
+**Extras after the plan, 16 Dec 2026** (tests: 141 pass)
+
+| Item | Where |
+|---|---|
+| Account protection state (NORMAL / CAUTION / MARGIN WARNING / DAILY LOSS LIMIT / WEEKLY LOSS LIMIT / TRADING DISABLED), new weekly loss limit, Telegram alert on change | `goldbot/protection.py`, `engine._protection`, `NO_TRADE_WEEKLY` |
+| News calendar coverage per kind of news with official sources; 30-day warning in System health and Telegram | `events.coverage`, `engine._calendar_reminders`, Calendar tab |
+| Expiry reminders (30, 7, 1 days and after) for plans and tokens listed in `config.yaml` | `goldbot/reminders.py`, `engine._expiry_reminders` |

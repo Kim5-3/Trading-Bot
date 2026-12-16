@@ -79,3 +79,10 @@ def test_telegram_alert_has_status_and_checklist():
     blocked = format_signal("XAUUSD", a, {**plan, "status": NO_TRADE_RISK, "status_text": "too small",
                                            "min_lot_risk": 10, "risk_amount": 1}, "NO TRADE", None, checks)
     assert "Status: RISK LIMIT EXCEEDED" in blocked and "check in MT5" not in blocked
+
+
+def test_weekly_loss_limit_blocks_with_plain_words():
+    from goldbot.risk import NO_TRADE_WEEKLY
+    r = ev(account_block=NO_TRADE_WEEKLY)
+    assert r["status"] == c.RISK
+    assert any(i["detail"] == "Account protection: weekly loss limit reached" for i in r["items"])

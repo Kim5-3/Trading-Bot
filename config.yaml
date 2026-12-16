@@ -49,6 +49,7 @@ account_balance: 26.0
 risk_percent: 0.5
 reward_risk: 2.0
 daily_max_loss_percent: 2.0
+weekly_max_loss_percent: 5.0  # pause new signals for the rest of the week once this week's losses reach 5%
 max_signals_per_day: 6
 max_consecutive_losses: 4
 signal_expiry_candles: 48
@@ -71,9 +72,21 @@ notify_invalidated: true
 notify_too_late: true         # one alert if an active signal runs past its entry limit
 notify_forward_status: true   # alert when a forward test or the live rules move up or down a status
 notify_events: true
+notify_protection: true       # alert when the account protection state changes (NORMAL, CAUTION, limits...)
+notify_reminders: true        # alerts 30, 7 and 1 days before each date below, and when news dates run out
 notify_volatility: true
 notify_data_problems: true
 notify_daily_summary: true
 daily_summary_hour_utc: 21
 notify_weekly_report: true     # Sunday report: last week, forward test, next week's news
 weekly_report_hour_utc: 20
+
+# Dates when something the bot needs runs out. Shown in the app (More -> System health) with the
+# days left; Telegram reminds you 30, 7 and 1 days before. Update the date after you renew.
+expiry_reminders:
+  - name: iTick free plan (backup prices)
+    date: 2026-12-14
+    note: Renew the free plan on itick.org, then change this date
+  - name: GitHub token used by cron-job.org (15-min timer)
+    date: 2027-12-06
+    note: Make a new token on GitHub and paste it into the cron-job.org job

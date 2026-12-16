@@ -26,9 +26,9 @@ from .indicators import MIN_BARS, add_indicators
 from .notifier import Notifier, format_signal
 from .performance import performance, stats
 from .statistics import robustness
-from . import checklist, promotion, quality
+from . import checklist, promotion, protection, quality, reminders
 from .markethours import market_state  # noqa: F401  (re-exported for callers and tests)
-from .risk import (NO_TRADE_COUNT, NO_TRADE_DAILY, NO_TRADE_EVENT, NO_TRADE_RISK, NO_TRADE_STREAK, OK, entry_check, net_r,
+from .risk import (NO_TRADE_COUNT, NO_TRADE_DAILY, NO_TRADE_EVENT, NO_TRADE_RISK, NO_TRADE_STREAK, NO_TRADE_WEEKLY, OK, entry_check, net_r,
                    plan_trade, time_block)
 from .setups import SETUPS, add_context, no_chasing_buy
 from .signals import analyze, htf_trend, quality_filters
@@ -160,6 +160,12 @@ class Engine:
             "warning": risk_ev.warning.__dict__ if risk_ev.warning else None,
             "upcoming": [e.__dict__ for e in risk_ev.upcoming], "sources": ev_status,
             "window": {"before": s.event_block_before_minutes, "after": s.event_block_after_minutes}}
+        status["events"]["coverage"] = ev.coverage(events, now)
+        for e in status["events"]["upcoming"]:
+            e["category"] = ev.category_of(e["name"])
+        self._calendar_reminders(status["events"]["coverage"])
+        status["reminders"] = reminders.status(s.expiry_reminders, now)
+        self._expiry_reminders(status["reminders"])
         if risk_ev.warning and s.notify_events and self.db.alert_once(f"event:{risk_ev.warning.time}:{risk_ev.warning.name}"):
             mins = int((risk_ev.warning.dt - now).total_seconds() // 60)
             self.notifier.send(f"📅 {risk_ev.warning.name} in {mins} min ({risk_ev.warning.dt:%H:%M} UTC).\n"
@@ -206,6 +212,47 @@ class Engine:
             log.warning("Event calendar error: %s", exc)
             status["errors"].append(f"Event calendar: {exc}")
             return [], [f"Event calendar error: {exc}"]
+
+    def _calendar_reminders(self, cover):
+        """One Telegram message per news kind whose typed-in dates run out within 30 days (or already ran out)."""
+        if not self.s.notify_reminders:
+            return
+        for c in cover:
+            if c["state"] == "ok" or not self.db.alert_once(f"coverage:{c['category']}:{c['last']}"):
+                continue
+            if c["last"] is None or c["days_left"] < 0:
+                head = f"📅 The news calendar has no future {c['label']} dates."
+            else:
+                head = (f"📅 The news calendar's {c['label']} dates run out on {c['last'][:10]} "
+                        f"(in {c['days_left']} days).")
+            how = ("The Fed page is downloaded automatically - check the Calendar tab for errors."
+                   if c["category"] == "FOMC" else "Copy the next dates from the official schedule into events.yaml:")
+            self.notifier.send(f"{head}\nWithout them the bot can't pause signals around this news.\n{how} {c['official']}")
+
+    def _expiry_reminders(self, items):
+        if not self.s.notify_reminders:
+            return
+        for r in items:
+            point = reminders.step(r["days_left"])
+            if point and self.db.alert_once(f"expiry:{r['name']}:{r['date']}:{point}"):
+                self.notifier.send(reminders.message(r))
+
+    def _protection(self, now, status):
+        """Account protection state (goldbot/protection.py); Telegram alert when it changes."""
+        s = self.s
+        price = (status.get("price") or {}).get("ask") or (self.db.get("last_good_price") or {}).get("bid")
+        res = protection.assess(s, protection.losses(self._closed_ok(), now), price=price)
+        prev = self.db.get("protection")
+        prev_state = prev.get("state") if prev else None
+        if prev_state != res["state"]:
+            self.db.put("protection", {"state": res["state"], "since": now.isoformat(timespec="seconds")})
+            if s.notify_protection and (prev_state is not None or res["state"] != protection.NORMAL):
+                icon = "🛡️" if protection.worse(prev_state, res["state"]) else "✅"
+                change = f"{prev_state} → {res['state']}" if prev_state else res["state"]
+                self.notifier.send(f"{icon} Account protection: {change}\n{res['reason']}")
+            prev = {"since": now.isoformat(timespec="seconds")}
+        res["since"] = prev.get("since")
+        status["protection"] = res
 
     def _analyse(self, now, status, risk_ev, source, backup: bool = False):
         s = self.s
@@ -280,7 +327,7 @@ class Engine:
         s = self.s
         news = risk_ev.blocking.name if risk_ev is not None and risk_ev.blocking else None
         timing = time_block(now, s)
-        account = block if block in (NO_TRADE_DAILY, NO_TRADE_STREAK) else None
+        account = block if block in (NO_TRADE_DAILY, NO_TRADE_WEEKLY, NO_TRADE_STREAK) else None
         for tf in s.timeframes:
             box = status["timeframes"].get(tf)
             if box is None or "error" in box:
@@ -321,18 +368,18 @@ class Engine:
         today = self.db.query("created_at >= ?", (day,))
         if len([r for r in today if r["risk_status"] == OK]) >= s.max_signals_per_day:
             return NO_TRADE_COUNT
-        closed_ok = self.db.query("risk_status='OK' AND outcome IN ('WIN','LOSS','EXPIRED')", order="outcome_time")
-        lost_today = -sum(min(r["r_multiple"] or 0, 0) for r in closed_ok if (r["outcome_time"] or "") >= day)
-        if lost_today * s.risk_percent >= s.daily_max_loss_percent:
+        loss = protection.losses(self._closed_ok(), now)
+        if loss["day_r"] * s.risk_percent >= s.daily_max_loss_percent:
             return NO_TRADE_DAILY
-        streak = 0
-        for r in reversed(closed_ok):
-            if (r["r_multiple"] or 0) > 0:
-                break
-            streak += 1
-        if streak >= s.max_consecutive_losses and closed_ok and (closed_ok[-1]["outcome_time"] or "") >= day:
+        if loss["week_r"] * s.risk_percent >= s.weekly_max_loss_percent:
+            return NO_TRADE_WEEKLY
+        if loss["streak"] >= s.max_consecutive_losses and loss["streak_today"]:
             return NO_TRADE_STREAK
         return None
+
+    def _closed_ok(self) -> list[dict]:
+        """Closed signals that were within the risk limits (the trades you could take), oldest first."""
+        return self.db.query("risk_status='OK' AND outcome IN ('WIN','LOSS','EXPIRED')", order="outcome_time")
 
     def _timeframe(self, tf, get, tick, spec, balance, block, stale, now) -> dict:
         s = self.s
@@ -533,10 +580,11 @@ class Engine:
         s = self.s
         rows = self.db.all_signals()
         status["latest_signal"] = rows[-1] if rows else None
+        self._protection(now, status)
         status["settings"] = {k: getattr(s, k) for k in (
             "timeframes", "min_score", "watch_score", "require_htf_agreement", "account_balance", "risk_percent",
             "reward_risk", "sl_atr_multiplier", "sl_min_atr", "sl_max_atr", "assumed_spread", "slippage",
-            "commission_per_lot", "leverage", "max_margin_fraction", "daily_max_loss_percent", "max_signals_per_day",
+            "commission_per_lot", "leverage", "max_margin_fraction", "daily_max_loss_percent", "weekly_max_loss_percent", "max_signals_per_day",
             "max_consecutive_losses", "signal_expiry_candles", "max_signal_delay_minutes",
             "event_block_before_minutes", "event_block_after_minutes", "eval_timeframe", "max_price_discrepancy",
             "max_spread_fraction_of_sl", "max_entry_chase_r")}

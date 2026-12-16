@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from .risk import NO_TRADE_RISK, NO_TRADE_ROLLOVER, NO_TRADE_WEEKEND, OK
+from .risk import NO_TRADE_RISK, NO_TRADE_ROLLOVER, NO_TRADE_WEEKEND, OK, STATUS_TEXT
 
 READY = "READY FOR MANUAL REVIEW"
 STILL_VALID = "ENTRY STILL VALID"
@@ -99,7 +99,7 @@ def evaluate(sig: dict, chk: dict, s, now: datetime, *, stale: bool = False, dat
     elif sig.get("risk_status") not in (None, OK):
         fail(RISK, "Risk", f"Blocked: {sig['risk_status']}")
     elif account_block:
-        fail(RISK, "Risk", f"Account protection: {account_block}")
+        fail(RISK, "Risk", "Account protection: " + STATUS_TEXT.get(account_block, account_block).replace("NO TRADE – ", "").lower())
     else:
         items.append(_item("Risk", "ok", "Within your risk limits" + (f" ({sig['lots']:g} lots)" if sig.get("lots") else "")))
     if stale:

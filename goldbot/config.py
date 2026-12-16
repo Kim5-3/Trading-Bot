@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import asdict, dataclass, field, fields
+from datetime import date
 from pathlib import Path
 
 import yaml
@@ -71,6 +72,7 @@ class Settings:
     max_spread_fraction_of_sl: float = 0.25
     max_margin_fraction: float = 0.5    # margin for the suggested lots must be <= this x balance
     daily_max_loss_percent: float = 2.0
+    weekly_max_loss_percent: float = 5.0  # pause new signals for the rest of the week (Monday 00:00 UTC start)
     max_signals_per_day: int = 6
     max_consecutive_losses: int = 4     # pause new tradable signals for the rest of the UTC day
     signal_expiry_candles: int = 48     # in setup-timeframe candles
@@ -84,6 +86,9 @@ class Settings:
     event_block_after_minutes: int = 30
     event_warn_minutes: int = 60
 
+    # ---- reminders: dates when a plan, key or token runs out ({name, date: YYYY-MM-DD, note})
+    expiry_reminders: list[dict] = field(default_factory=list)
+
     # ---- notifications
     notify_buy: bool = True
     notify_sell: bool = True
@@ -93,6 +98,8 @@ class Settings:
     notify_too_late: bool = True        # one alert when an active signal's price runs past its entry limit
     notify_forward_status: bool = True  # alert when a forward test's (or the live rules') status changes
     notify_events: bool = True
+    notify_protection: bool = True      # alert when the account protection state changes
+    notify_reminders: bool = True       # alerts 30, 7 and 1 days before an expiry_reminders date and when news dates run out
     notify_volatility: bool = True
     notify_data_problems: bool = True
     notify_daily_summary: bool = True
@@ -119,7 +126,7 @@ RANGES = {
     "account_balance": (0.01, 1e9), "risk_percent": (0.01, 5.0), "reward_risk": (0.5, 10.0),
     "sl_atr_multiplier": (0.3, 10.0), "sl_min_atr": (0.1, 10), "sl_max_atr": (0.5, 20),
     "max_spread_fraction_of_sl": (0.01, 1.0), "max_margin_fraction": (0.01, 1.0),
-    "daily_max_loss_percent": (0.1, 50.0), "max_signals_per_day": (1, 100), "max_consecutive_losses": (1, 50),
+    "daily_max_loss_percent": (0.1, 50.0), "weekly_max_loss_percent": (0.1, 100.0), "max_signals_per_day": (1, 100), "max_consecutive_losses": (1, 50),
     "signal_expiry_candles": (1, 1000), "max_entry_chase_r": (0.05, 1.0), "max_price_discrepancy": (0.05, 50), "weekend_block_minutes": (0, 1440), "rollover_block_minutes": (0, 240), "event_block_before_minutes": (0, 720),
     "event_block_after_minutes": (0, 720), "event_warn_minutes": (0, 1440),
     "daily_summary_hour_utc": (0, 23), "weekly_report_hour_utc": (0, 23), "port": (1, 65535), "poll_seconds": (5, 3600),
@@ -155,6 +162,17 @@ def validate(s: Settings) -> None:
         raise ValueError(f"config: sessions must be a non-empty list from {list(SESSIONS)}")
     if s.watch_score > s.min_score:
         raise ValueError("config: watch_score cannot be above min_score")
+    if s.weekly_max_loss_percent < s.daily_max_loss_percent:
+        raise ValueError("config: weekly_max_loss_percent cannot be below daily_max_loss_percent")
+    if not isinstance(s.expiry_reminders, list):
+        raise ValueError("config: expiry_reminders must be a list of {name, date} entries")
+    for r in s.expiry_reminders:
+        if not isinstance(r, dict) or not str(r.get("name") or "").strip():
+            raise ValueError("config: each expiry_reminders entry needs a name and a date (YYYY-MM-DD)")
+        try:
+            date.fromisoformat(str(r.get("date")))
+        except ValueError:
+            raise ValueError(f"config: expiry_reminders '{r['name']}' date must be YYYY-MM-DD (got {r.get('date')!r})") from None
     if s.sl_min_atr > s.sl_max_atr:
         raise ValueError("config: sl_min_atr cannot be above sl_max_atr")
     if s.data_source not in ("twelvedata", "mt5", "demo"):

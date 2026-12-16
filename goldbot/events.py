@@ -164,3 +164,36 @@ def event_risk(events: list[Event], now: datetime, before_min: int, after_min: i
         if e.impact == "high" and now <= dt <= now + timedelta(minutes=warn_min) and warning is None:
             warning = e
     return EventRisk(blocking, upcoming, warning)
+
+
+# ---------------------------------------------------------------- calendar coverage
+# Kinds of news the bot must know about, how to recognise them, and where the official dates are.
+CATEGORIES = {
+    "FOMC": ("Fed rate decision", ("fomc",), "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"),
+    "CPI": ("CPI inflation", ("cpi", "consumer price"), "https://www.bls.gov/schedule/news_release/cpi.htm"),
+    "Jobs": ("Jobs report (NFP)", ("nonfarm", "jobs report", "employment situation"),
+             "https://www.bls.gov/schedule/news_release/empsit.htm"),
+    "PPI": ("PPI producer prices", ("ppi", "producer price"), "https://www.bls.gov/schedule/news_release/ppi.htm"),
+    "PCE": ("PCE inflation", ("pce", "personal income"), "https://www.bea.gov/news/schedule"),
+}
+COVERAGE_WARN_DAYS = 30
+
+
+def category_of(name: str) -> str | None:
+    n = name.lower()
+    return next((c for c, (_, keys, _) in CATEGORIES.items() if any(k in n for k in keys)), None)
+
+
+def coverage(events: list[Event], now: datetime, warn_days: int = COVERAGE_WARN_DAYS) -> list[dict]:
+    """For each required kind of news: the last known date and the days until the list runs out.
+    state: ok / warn (runs out within warn_days) / fail (no future date at all)."""
+    out = []
+    for cat, (label, _, url) in CATEGORIES.items():
+        mine = [e for e in events if category_of(e.name) == cat]
+        last = max(mine, key=lambda e: e.time) if mine else None
+        days = (last.dt - now).total_seconds() / 86400 if last else None
+        state = "fail" if days is None or days < 0 else "warn" if days < warn_days else "ok"
+        out.append({"category": cat, "label": label, "last": last.time if last else None,
+                    "source": last.source if last else None, "days_left": None if days is None else int(days),
+                    "state": state, "official": url})
+    return out
