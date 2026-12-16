@@ -177,3 +177,15 @@ The data-quality check now runs before the checklist, so a failed check on the s
 | Negative amounts shown as −$12.40 | `money()` |
 
 No external fonts or scripts: the strict Content-Security-Policy is unchanged.
+
+**Step 8 – broker validation, done 16 Dec 2026** (tests: 122 pass)
+
+| Item | Where |
+|---|---|
+| Broker spec checks: contract size, smallest lot and step, typical spread vs the research | `broker.validate_spec`, app `bValidate` (same rules, cross-checked) |
+| Price offset from MT5 Bid/Ask vs the bot's price (5+ samples, median, interquartile range) | `broker.offset_stats`, app `bOffset` |
+| Lot calculator uses the broker's contract size and lot sizes; signal levels shown in broker prices when the offset is consistent; MT5 check corrects for it | `web/app.js` |
+| Optional read-only Windows comparison (`python -m goldbot.broker`); not run on this machine at the user's request | `broker.py` |
+| Safety test: no MT5 order or position function anywhere in `goldbot/` or `web/` | `test_no_order_functions_anywhere` |
+
+All eight steps of the upgrade plan are done.

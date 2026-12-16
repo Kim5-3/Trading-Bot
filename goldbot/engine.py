@@ -538,7 +538,8 @@ class Engine:
             "reward_risk", "sl_atr_multiplier", "sl_min_atr", "sl_max_atr", "assumed_spread", "slippage",
             "commission_per_lot", "leverage", "max_margin_fraction", "daily_max_loss_percent", "max_signals_per_day",
             "max_consecutive_losses", "signal_expiry_candles", "max_signal_delay_minutes",
-            "event_block_before_minutes", "event_block_after_minutes", "eval_timeframe")}
+            "event_block_before_minutes", "event_block_after_minutes", "eval_timeframe", "max_price_discrepancy",
+            "max_spread_fraction_of_sl", "max_entry_chase_r")}
         status["telegram"] = self.notifier.enabled
         status["version"] = APP_VERSION + "+" + (os.environ.get("GITHUB_SHA") or "local")[:7]
         if not status["errors"] and status["market"]["state"] not in ("error", "stale"):

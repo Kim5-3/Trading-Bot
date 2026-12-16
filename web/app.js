@@ -298,12 +298,22 @@ function renderEntry(s, ex) {
       ${kv("Price at last check", num(s.price))}${kv("R:R from that price", s.rr_now === null || s.rr_now === undefined ? "—" : "1:" + num(s.rr_now))}
       ${s.expires_at ? kv("Signal expires", when(s.expires_at)) : ""}
     </div>
+    ${brokerLevels(s)}
     ${items.length ? `<ul class="checklist">${items.map((i) => `<li class="ck-${esc(i.state)}"><span class="mark">${ITEM_MARK[i.state] || "•"}</span>
       <div><b>${esc(i.check)}</b><div class="small">${esc(i.detail)}</div></div></li>`).join("")}</ul>` : ""}
     ${ex && ex.can_review ? mt5CheckHtml(s.id) : ""}
     <p class="hint">Signal sent ${esc(ago(s.created_at))}; checked ${esc(ago(s.checked_at))}. The app's price can be up to 15 minutes old.
     An alert is never an instruction to enter – you decide.</p>`;
   if (ex && ex.can_review) bindMt5Check(s, ex.limits || {});
+}
+
+function brokerLevels(s) {
+  const off = brokerOffset();
+  if (!off) return "";
+  const side = s.direction === "BUY" ? "above" : "below", sh = (x) => num(Number(x) + off);
+  return `<div class="cmp"><b>In your broker's prices</b> (${off > 0 ? "+" : ""}${off.toFixed(2)} from your Broker check):
+    entry ${sh(s.entry)} · don't enter ${side} ${sh(s.entry_limit)} · stop ${sh(s.sl)} · target ${sh(s.tp)}
+    <div class="small muted">Use these in MT5. The "Check against MT5 now" box below already allows for the difference.</div></div>`;
 }
 
 // ---------------------------------------------------------------- MT5 check (typed in by you, nothing is sent anywhere)
@@ -318,8 +328,8 @@ function mt5CheckHtml(id) {
     </div><div id="m-out" class="small muted">Type the live Bid and Ask from MT5.</div></div>`;
 }
 
-function mt5Verdict(s, lim, bid, ask) {
-  const buy = s.direction === "BUY", px = buy ? ask : bid, spread = ask - bid;
+function mt5Verdict(s, lim, bid, ask, offset = 0) {
+  const buy = s.direction === "BUY", px = (buy ? ask : bid) - offset, spread = ask - bid;   // px in the bot's prices
   if (!(bid > 0 && ask > 0) || ask < bid) return { st: null, text: "Type the live Bid and Ask from MT5." };
   if (lim.max_spread != null && spread > lim.max_spread) return { st: "SPREAD TOO HIGH", text: `Spread ${spread.toFixed(2)} is above ${num(lim.max_spread)}. Wait or skip.` };
   if ((buy && px <= s.sl) || (!buy && px >= s.sl)) return { st: "INVALIDATED", text: "Price is at or beyond the stop loss. Don't enter." };
@@ -338,13 +348,118 @@ function bindMt5Check(s, lim) {
   if (mt5Typed.id !== s.id) mt5Typed = { id: s.id };
   const upd = () => {
     mt5Typed.bid = $("m-bid").value; mt5Typed.ask = $("m-ask").value;
-    const v = mt5Verdict(s, lim, parseFloat($("m-bid").value), parseFloat($("m-ask").value));
+    const v = mt5Verdict(s, lim, parseFloat($("m-bid").value), parseFloat($("m-ask").value), brokerOffset());
     $("m-out").className = v.st ? `status ${EXEC_CLASS[v.st]}` : "small muted";
     $("m-out").textContent = v.st ? `${v.st} – ${v.text}` : v.text;
   };
   $("m-bid").addEventListener("input", upd);
   $("m-ask").addEventListener("input", upd);
   if (mt5Typed.bid || mt5Typed.ask) upd();
+}
+
+// ---------------------------------------------------------------- broker check (saved on this phone only)
+// Same rules as goldbot/broker.py. Your broker's gold may differ from the bot's data feed (contract size,
+// spread, and a constant price offset); this checks it and adapts the lot size and levels.
+const BKEY = "gold_broker_v1";
+const bLoad = () => { try { return JSON.parse(localStorage.getItem(BKEY)) || {}; } catch (e) { return {}; } };
+const bSave = (b) => localStorage.setItem(BKEY, JSON.stringify(b));
+const STANDARD_CONTRACT = 100, MIN_SAMPLES = 5;
+
+function bValidate(b) {
+  const out = [], add = (check, state, detail) => out.push({ check, state, detail });
+  const assumed = (status.settings && status.settings.assumed_spread) || 0.25;
+  const cs = Number(b.contract);
+  if (!(cs > 0)) add("Contract size", "fail", "Missing – copy it from MT5 (Specification → Contract size)");
+  else if (cs === STANDARD_CONTRACT) add("Contract size", "ok", "100 oz per lot, as the bot assumes");
+  else add("Contract size", "warn", `${cs} oz per lot (bot assumes 100) – the lot calculator scales lot sizes by ${STANDARD_CONTRACT / cs}`);
+  const vmin = Number(b.minLot), step = Number(b.step);
+  if (!(vmin > 0) || !(step > 0)) add("Lot sizes", "fail", "Missing smallest lot or lot step");
+  else { const oz = vmin * (cs || STANDARD_CONTRACT);
+    add("Lot sizes", oz <= 1 + 1e-9 ? "ok" : "warn", `smallest trade ${vmin} lot = ${+oz.toFixed(4)} oz, step ${step}` +
+      (oz <= 1 + 1e-9 ? "" : " – bigger than the 1 oz (0.01 lot) the risk rules assume")); }
+  const sp = Number(b.spread);
+  if (b.spread === undefined || b.spread === "" || !(sp >= 0)) add("Spread", "fail", "Missing typical spread");
+  else { const ratio = sp / assumed, st = ratio <= 1.2 ? "ok" : ratio <= 2 ? "warn" : "fail";
+    add("Spread", st, `typical ${sp.toFixed(2)} vs ${assumed.toFixed(2)} in the research (${ratio.toFixed(1)}x)` +
+      (st === "ok" ? "" : " – results will be worse than the backtest; see Results → If costs are higher")); }
+  return out;
+}
+
+// Python statistics.quantiles(method="exclusive"), so the app and goldbot/broker.py agree
+function quantile(sorted, p) {
+  const n = sorted.length, h = (n + 1) * p, j = Math.min(Math.max(Math.floor(h), 1), n - 1);
+  return sorted[j - 1] + (h - j) * (sorted[j] - sorted[j - 1]);
+}
+
+function bOffset(samples, threshold) {
+  const d = (samples || []).map((x) => x.diff).filter(Number.isFinite).sort((a, b) => a - b), n = d.length;
+  if (!n) return { n, median: null, consistent: false, state: "info", detail: `No price samples yet – take ${MIN_SAMPLES}` };
+  const med = n % 2 ? d[(n - 1) / 2] : (d[n / 2 - 1] + d[n / 2]) / 2;
+  const iqr = n >= 2 ? quantile(d, 0.75) - quantile(d, 0.25) : 0;
+  if (n < MIN_SAMPLES) return { n, median: med, iqr, consistent: false, state: "info", detail: `${n} of ${MIN_SAMPLES} samples – keep comparing` };
+  const consistent = Math.abs(med) > threshold && iqr < Math.abs(med);
+  const detail = consistent ? `Your broker is consistently ${Math.abs(med).toFixed(2)} ${med > 0 ? "higher" : "lower"} than the bot's data. Shift entry, stop and target by ${med > 0 ? "+" : ""}${med.toFixed(2)} in MT5`
+    : Math.abs(med) > threshold ? `Average gap ${med.toFixed(2)} but it varies a lot (${iqr.toFixed(2)}) – take more samples right after a bot run`
+    : `Prices agree within ${threshold} (average gap ${med >= 0 ? "+" : ""}${med.toFixed(2)})`;
+  return { n, median: med, iqr, consistent, state: Math.abs(med) > threshold ? "warn" : "ok", detail };
+}
+
+const pdThreshold = () => (status.settings && status.settings.max_price_discrepancy) || 1;
+// the offset to ADD to bot levels to get broker levels (0 unless it is consistent)
+function brokerOffset() { const o = bOffset(bLoad().samples, pdThreshold()); return o.consistent ? o.median : 0; }
+
+function brokerHtml() {
+  const b = bLoad(), off = bOffset(b.samples, pdThreshold());
+  const fresh = status.updated_at && (Date.now() - new Date(status.updated_at)) / 60000 <= 5 && status.price;
+  const items = b.contract || b.minLot || b.spread ? bValidate(b) : [];
+  return `<div class="card"><h3>Broker check</h3>
+    <p class="small">Your broker's gold can differ from the bot's price feed. Copy these from MT5 on your iPhone: tap the gold symbol in
+    Quotes → <b>Specification</b> (spread: Ask minus Bid on the Quotes screen at a normal time). Saved on this phone only.</p>
+    <form id="bform" class="jform">
+      <label>Broker and symbol (e.g. XM GOLD)<input name="name" maxlength="40" value="${esc(b.name ?? "")}"></label>
+      <div class="calc-in">
+        <label>Contract size (oz per lot)<input name="contract" type="number" step="any" min="0" inputmode="decimal" value="${esc(b.contract ?? "")}"></label>
+        <label>Typical spread ($)<input name="spread" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(b.spread ?? "")}"></label>
+        <label>Smallest lot<input name="minLot" type="number" step="any" min="0" inputmode="decimal" value="${esc(b.minLot ?? "")}"></label>
+        <label>Lot step<input name="step" type="number" step="any" min="0" inputmode="decimal" value="${esc(b.step ?? "")}"></label>
+      </div>
+      <button type="submit" class="btn">Save broker details</button>
+    </form>
+    ${items.length ? checklistHtml(items) : ""}
+    <h3 class="mt">Compare prices</h3>
+    <p class="small">Right after the bot updates (top of the screen says "updated just now"), type the Bid and Ask MT5 shows.
+    After ${MIN_SAMPLES} comparisons the app knows if your broker's prices sit consistently above or below the bot's.</p>
+    ${fresh ? `<div class="calc-in">
+        <label>MT5 Bid<input id="b-bid" type="number" step="0.01" inputmode="decimal"></label>
+        <label>MT5 Ask<input id="b-ask" type="number" step="0.01" inputmode="decimal"></label></div>
+        <button class="btn ghost" id="b-add">Add comparison (bot ${num(status.price.bid)} / ${num(status.price.ask)})</button>`
+      : `<p class="hint warn-text">The bot's price is more than 5 minutes old. Come back right after the next run (every 15 minutes) so both prices are from the same moment.</p>`}
+    ${checklistHtml([{ check: "Price offset", state: off.state, detail: off.detail + (off.n ? ` · ${off.n} sample${off.n > 1 ? "s" : ""}` : "") }])}
+    ${(b.samples || []).length ? `<p class="small muted">${b.samples.slice(-5).map((x) => `${esc(x.time.slice(5, 16).replace("T", " "))}: ${x.diff >= 0 ? "+" : ""}${x.diff.toFixed(2)}`).join(" · ")}</p>
+      <button class="link" id="b-clear">Clear comparisons</button>` : ""}
+  </div>`;
+}
+
+function bindBroker() {
+  $("bform").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const f = new FormData(ev.target), b = bLoad();
+    ["name", "contract", "spread", "minLot", "step"].forEach((k) => { b[k] = String(f.get(k) || "").trim(); });
+    bSave(b); renderMore();
+  });
+  if ($("b-add")) $("b-add").addEventListener("click", () => {
+    const bid = parseFloat($("b-bid").value), ask = parseFloat($("b-ask").value);
+    if (!(bid > 0 && ask >= bid)) return alert("Type the MT5 Bid and Ask (Ask is the higher one).");
+    const botMid = (status.price.bid + status.price.ask) / 2, diff = (bid + ask) / 2 - botMid;
+    if (Math.abs(diff) > 50) return alert(`That is ${diff.toFixed(2)} away from the bot's price – check you typed the gold price.`);
+    const b = bLoad();
+    b.samples = [...(b.samples || []), { time: new Date().toISOString(), bid, ask, botBid: status.price.bid, diff: Math.round(diff * 100) / 100 }].slice(-30);
+    bSave(b); renderMore();
+  });
+  if ($("b-clear")) $("b-clear").addEventListener("click", () => {
+    if (!confirm("Delete all price comparisons?")) return;
+    const b = bLoad(); b.samples = []; bSave(b); renderMore();
+  });
 }
 
 // ---------------------------------------------------------------- lot size calculator
@@ -362,8 +477,11 @@ function calcHtml() {
 }
 
 function calcResult(p, bal, pct) {
-  const acc = status.account || {};
-  const step = acc.lot_step || 0.01, minLot = acc.min_lot || 0.01;
+  const acc = status.account || {}, br = bLoad();
+  const step = Number(br.step) > 0 ? Number(br.step) : acc.lot_step || 0.01;
+  const minLot = Number(br.minLot) > 0 ? Number(br.minLot) : acc.min_lot || 0.01;
+  const scale = Number(br.contract) > 0 ? Number(br.contract) / (acc.contract_size || STANDARD_CONTRACT) : 1;
+  if (scale !== 1) p = { ...p, loss_per_lot: p.loss_per_lot * scale, commission_per_lot: p.commission_per_lot * scale };
   const risk = bal * pct / 100;
   const perPrice = (p.loss_per_lot - p.commission_per_lot) / (p.sl_distance + 2 * p.slippage);
   const winPerLot = (Math.abs(p.tp - p.entry) - p.slippage) * perPrice - p.commission_per_lot;
@@ -634,6 +752,7 @@ async function renderMore() {
   const hl = health(), hs = healthSummary(hl);
   $("more").innerHTML = `
     <div class="card"><h3>System health · <span class="${hs.cls}">${esc(hs.text)}</span></h3>${checklistHtml(hl)}</div>
+    ${brokerHtml()}
     <div class="card"><h3>Appearance</h3><div class="seg" role="group" aria-label="Appearance">
       ${["auto", "light", "dark"].map((m) => `<button data-theme-mode="${m}" class="${m === mode ? "on" : ""}" aria-pressed="${m === mode}">${cap(m)}</button>`).join("")}
       </div><p class="hint">Auto follows your iPhone's light or dark setting. Saved on this phone only.</p></div>
@@ -654,6 +773,7 @@ async function renderMore() {
     </div></div>
     <div class="card"><h3>System log (last run)</h3><div class="log">${logs.length ? logs.map((l) => `<div class="${l.level === "ERROR" ? "bad-text" : l.level === "WARNING" ? "warn-text" : ""}">${esc(l.time.slice(11, 19))} ${esc(l.msg)}</div>`).join("") : "No log yet."}</div></div>
     <div class="card"><h3>About</h3><p class="small">Signals-only analysis of gold (XAU/USD). Nothing here can place trades. No system is 100% accurate and losses can exceed planned risk because of gaps and slippage.</p></div>`;
+  bindBroker();
   $("more").querySelectorAll("[data-theme-mode]").forEach((b) => b.addEventListener("click", () => {
     localStorage.setItem(THEME_KEY, b.dataset.themeMode); applyTheme(b.dataset.themeMode); renderMore();
   }));

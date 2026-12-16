@@ -268,7 +268,7 @@ Forecast/consensus numbers are not published by official sources, so "surprise" 
 python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt
 python -m goldbot --demo          # synthetic prices, app at http://127.0.0.1:8000
 python -m goldbot                 # real data (needs TWELVEDATA_API_KEY in .env)
-python -m pytest                  # 117 tests
+python -m pytest                  # 122 tests
 ```
 `data_source: mt5` also works on Windows with MetaTrader 5 (read-only; it never sends orders).
 
@@ -289,6 +289,7 @@ python -m pytest                  # 117 tests
 | `goldbot/votes.py` | six-vote overlap and remove-one-vote research |
 | `goldbot/checklist.py` | execution status and pre-entry checklist |
 | `goldbot/promotion.py` | forward-test promotion / demotion rules, live-rules health |
+| `goldbot/broker.py` | broker spec and price-offset checks; optional read-only MT5 comparison |
 | `goldbot/setups.py` | 14 independent strategy setups + gold context (previous day, Asian range, squeeze) |
 | `goldbot/exits.py` | research exit models: fixed, break-even, TP1/2/3 partials, ATR trailing |
 | `goldbot/engine.py` | one run: analyse → record → alert → evaluate → publish JSON |
@@ -318,6 +319,22 @@ The bot cannot see your broker's prices, so READY / STILL VALID come with MT5 ch
 `max_price_discrepancy` (default $1) of the bot's price, the MT5 spread limit, the entry limit, and typing the stop
 and target into the order. On the Signal tab you can type the MT5 Bid and Ask: the app re-checks spread, stop,
 target, entry limit and (when the bot's price is under 5 minutes old) price discrepancy, on the phone only.
+
+## Broker check (your broker vs the bot's prices)
+
+The bot's prices come from Twelve Data, not from your broker. **More → Broker check** (saved on the phone only):
+
+1. **Broker details**: copy the gold symbol's *Specification* from MT5 on the iPhone – contract size, smallest lot,
+   lot step – and the typical spread (Ask minus Bid at a normal time). The app checks them against what the bot assumes
+   (100 oz per lot, 0.01 lot = 1 oz, spread $0.25) and the lot calculator then uses your broker's figures.
+2. **Compare prices**: right after a bot run, type MT5's Bid and Ask. After 5 comparisons the app knows whether your
+   broker's quotes sit consistently above or below the bot's (median gap beyond `max_price_discrepancy` and steadier
+   than the gap itself). If they do, every active signal also shows its **entry, limit, stop and target in your
+   broker's prices**, and the "Check against MT5 now" box corrects for the gap.
+
+Optional on a Windows PC with the MT5 terminal: `python -m goldbot.broker --symbol GOLD --samples 10 --every 60`
+reads the same details and prices **read-only** (no order functions exist anywhere in the code – a test checks this)
+and saves `research/broker_check.json`.
 
 ## Market regime
 
