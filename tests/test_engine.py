@@ -232,9 +232,12 @@ def test_active_signal_check_and_one_too_late_alert(tmp_path):
     late = [m for m in n.sent if "past the entry limit" in m]
     if not any(o["id"] == sig["id"] for o in db.open_signals("H1")):
         pytest.skip("signal closed by the demo price path")
-    assert len(late) == 1 and f"#{sig['id']}" in late[0]
+    assert len(late) == 1 and f"#{sig['id']}" in late[0] and "ENTRY TOO LATE" in late[0]
     status = json.loads((tmp_path / "data" / "status.json").read_text(encoding="utf-8"))
     assert status["timeframes"]["H1"]["active_signal"]["ok"] is False
+    ex = status["timeframes"]["H1"]["execution"]
+    assert ex["status"] == "ENTRY TOO LATE" and not ex["can_review"]
+    assert status["timeframes"]["H1"]["active_signal"]["status"] == "ENTRY TOO LATE"
 
 
 # ---------------------------------------------------------------- backup price source

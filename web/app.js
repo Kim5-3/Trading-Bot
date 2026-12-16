@@ -122,7 +122,7 @@ function renderSignal() {
     <div class="meter">${[1, 2, 3, 4, 5, 6].map((i) => `<i class="${i <= a.score ? "on" : ""}"></i>`).join("")}</div>
     <div class="sub small">${esc(selectedTf)} candle closed ${esc(ago(t.last_closed_candle))}${t.fresh ? "" : " · too old to signal"}</div>`;
 
-  renderEntry(t.active_signal);
+  renderEntry(t.active_signal, t.execution);
 
   if (p) {
     const ok = p.status === "OK", cls = p.direction === "BUY" ? "buy" : "sell";
@@ -147,6 +147,9 @@ function renderSignal() {
       <p class="hint">Costs included: spread ~${num(p.spread)}, slippage ${num(p.slippage)}, commission ${money(p.commission_per_lot)}/lot. Real losses can exceed this in fast markets.</p>
       ${p.loss_per_lot > 0 ? calcHtml() : ""}`;
     if (p.loss_per_lot > 0) bindCalc(p);
+  } else if (t.active_signal) {
+    // No NEW setup on this candle, but an earlier signal is still open: its execution check card says it all.
+    $("plan-card").classList.add("hidden");
   } else {
     // No setup now: say where the entry and stop loss will appear, so an empty screen is not confusing.
     $("plan-card").classList.remove("hidden");
@@ -191,21 +194,74 @@ function renderSignal() {
 }
 
 // ---------------------------------------------------------------- still OK to enter?
-function renderEntry(s) {
+const EXEC_CLASS = { "READY FOR MANUAL REVIEW": "ok", "ENTRY STILL VALID": "ok", "ENTRY TOO LATE": "no", "PRICE DISCREPANCY": "no",
+  "SPREAD TOO HIGH": "no", "NEWS RESTRICTION": "no", "RISK LIMIT EXCEEDED": "maybe", "INVALIDATED": "no", "NO TRADE": "neutral" };
+const ITEM_MARK = { ok: "✓", fail: "✗", manual: "☐", info: "•", warn: "!" };
+
+function renderEntry(s, ex) {
   const el = $("entry-card");
   if (!s) { el.classList.add("hidden"); return; }
   const side = s.direction === "BUY" ? "above" : "below";
+  const st = (ex && ex.status) || (s.ok ? "ENTRY STILL VALID" : "ENTRY TOO LATE");
+  const items = (ex && ex.items) || [];
   el.classList.remove("hidden");
   el.innerHTML = `
-    <h3>Active signal #${esc(s.id)} · ${esc(s.direction)} · still OK to enter?</h3>
-    <div class="status ${s.ok && !s.stale ? "ok" : "no"}">${esc(s.stale ? "Price data is stale – check MT5 before doing anything" : s.verdict)}</div>
+    <h3>Signal #${esc(s.id)} · ${esc(s.direction)} · execution check</h3>
+    <div class="status ${EXEC_CLASS[st] || "neutral"}">${esc(st)}</div>
+    <p class="small">${esc((ex && ex.headline) || s.verdict)}</p>
     <div class="grid">
       ${kv("Planned entry", num(s.entry), s.direction === "BUY" ? "buy" : "sell")}${kv(`Don't enter ${side}`, num(s.entry_limit), "sell")}
       ${kv("Stop loss", num(s.sl), "sell")}${kv("Take profit", num(s.tp), "buy")}
       ${kv("Price at last check", num(s.price))}${kv("R:R from that price", s.rr_now === null || s.rr_now === undefined ? "—" : "1:" + num(s.rr_now))}
+      ${s.expires_at ? kv("Signal expires", when(s.expires_at)) : ""}
     </div>
-    <p class="hint">Signal sent ${esc(ago(s.created_at))}; price checked ${esc(ago(s.checked_at))}. The app's price can be up to 15 minutes old –
-    compare with the live price in MT5: enter only if it is not ${side} ${num(s.entry_limit)}, and use this stop and target.</p>`;
+    ${items.length ? `<ul class="checklist">${items.map((i) => `<li class="ck-${esc(i.state)}"><span class="mark">${ITEM_MARK[i.state] || "•"}</span>
+      <div><b>${esc(i.check)}</b><div class="small">${esc(i.detail)}</div></div></li>`).join("")}</ul>` : ""}
+    ${ex && ex.can_review ? mt5CheckHtml(s.id) : ""}
+    <p class="hint">Signal sent ${esc(ago(s.created_at))}; checked ${esc(ago(s.checked_at))}. The app's price can be up to 15 minutes old.
+    An alert is never an instruction to enter – you decide.</p>`;
+  if (ex && ex.can_review) bindMt5Check(s, ex.limits || {});
+}
+
+// ---------------------------------------------------------------- MT5 check (typed in by you, nothing is sent anywhere)
+let mt5Typed = {};   // keeps what you typed across the auto-refresh (this page only)
+
+function mt5CheckHtml(id) {
+  if (mt5Typed.id !== id) mt5Typed = { id };
+  return `<div class="calc"><h3 class="mt">Check against MT5 now</h3>
+    <div class="calc-in">
+      <label>MT5 Bid<input id="m-bid" type="number" step="0.01" inputmode="decimal" value="${esc(mt5Typed.bid ?? "")}"></label>
+      <label>MT5 Ask<input id="m-ask" type="number" step="0.01" inputmode="decimal" value="${esc(mt5Typed.ask ?? "")}"></label>
+    </div><div id="m-out" class="small muted">Type the live Bid and Ask from MT5.</div></div>`;
+}
+
+function mt5Verdict(s, lim, bid, ask) {
+  const buy = s.direction === "BUY", px = buy ? ask : bid, spread = ask - bid;
+  if (!(bid > 0 && ask > 0) || ask < bid) return { st: null, text: "Type the live Bid and Ask from MT5." };
+  if (lim.max_spread != null && spread > lim.max_spread) return { st: "SPREAD TOO HIGH", text: `Spread ${spread.toFixed(2)} is above ${num(lim.max_spread)}. Wait or skip.` };
+  if ((buy && px <= s.sl) || (!buy && px >= s.sl)) return { st: "INVALIDATED", text: "Price is at or beyond the stop loss. Don't enter." };
+  if ((buy && px >= s.tp) || (!buy && px <= s.tp)) return { st: "INVALIDATED", text: "Price already reached the take profit. Don't enter." };
+  if ((buy && px > s.entry_limit) || (!buy && px < s.entry_limit)) return { st: "ENTRY TOO LATE", text: `Price is ${buy ? "above" : "below"} ${num(s.entry_limit)}. Don't chase it.` };
+  const gap = s.price != null ? Math.abs(px - s.price) : null;
+  const ageMin = s.checked_at ? (Date.now() - new Date(s.checked_at)) / 60000 : 99;
+  if (gap != null && lim.max_price_discrepancy != null && ageMin <= 5 && gap > lim.max_price_discrepancy)
+    return { st: "PRICE DISCREPANCY", text: `MT5 ${px.toFixed(2)} differs from the bot's ${num(s.price)} (checked ${Math.round(ageMin)} min ago) by more than ${lim.max_price_discrepancy}. Don't enter until they agree.` };
+  const rr = Math.abs(s.tp - px) / Math.abs(px - s.sl);
+  const note = gap == null ? "" : ` MT5 is ${gap.toFixed(2)} from the bot's price of ${Math.round(ageMin)} min ago${ageMin > 5 ? " (too old to compare exactly)" : ""}.`;
+  return { st: "READY FOR MANUAL REVIEW", text: `Checks pass at ${px.toFixed(2)} (R:R 1:${rr.toFixed(2)}). Use SL ${num(s.sl)} and TP ${num(s.tp)}. Your decision.${note}` };
+}
+
+function bindMt5Check(s, lim) {
+  if (mt5Typed.id !== s.id) mt5Typed = { id: s.id };
+  const upd = () => {
+    mt5Typed.bid = $("m-bid").value; mt5Typed.ask = $("m-ask").value;
+    const v = mt5Verdict(s, lim, parseFloat($("m-bid").value), parseFloat($("m-ask").value));
+    $("m-out").className = v.st ? `status ${EXEC_CLASS[v.st]}` : "small muted";
+    $("m-out").textContent = v.st ? `${v.st} – ${v.text}` : v.text;
+  };
+  $("m-bid").addEventListener("input", upd);
+  $("m-ask").addEventListener("input", upd);
+  if (mt5Typed.bid || mt5Typed.ask) upd();
 }
 
 // ---------------------------------------------------------------- lot size calculator

@@ -242,7 +242,7 @@ Forecast/consensus numbers are not published by official sources, so "surprise" 
 python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt
 python -m goldbot --demo          # synthetic prices, app at http://127.0.0.1:8000
 python -m goldbot                 # real data (needs TWELVEDATA_API_KEY in .env)
-python -m pytest                  # 97 tests
+python -m pytest                  # 104 tests
 ```
 `data_source: mt5` also works on Windows with MetaTrader 5 (read-only; it never sends orders).
 
@@ -261,6 +261,7 @@ python -m pytest                  # 97 tests
 | `goldbot/statistics.py` | verdicts, block bootstrap, Monte Carlo, q-values, by-year |
 | `goldbot/regime.py` | market regime label, volatility level, regime research helpers |
 | `goldbot/votes.py` | six-vote overlap and remove-one-vote research |
+| `goldbot/checklist.py` | execution status and pre-entry checklist |
 | `goldbot/setups.py` | 14 independent strategy setups + gold context (previous day, Asian range, squeeze) |
 | `goldbot/exits.py` | research exit models: fixed, break-even, TP1/2/3 partials, ATR trailing |
 | `goldbot/engine.py` | one run: analyse → record → alert → evaluate → publish JSON |
@@ -268,6 +269,28 @@ python -m pytest                  # 97 tests
 | `goldbot/cloud.py`, `main.py` | GitHub run / local preview |
 | `web/` | the iPhone app (static; reads `data/*.json`) |
 | `.github/workflows/` | the 15-minute bot and the research button |
+
+## Execution checklist (before you enter in MT5)
+
+An alert is never an instruction to enter. Every active signal gets one **execution status** with the checks
+behind it (`goldbot/checklist.py`), on the Signal tab and in Telegram. Worst first, the first that applies wins:
+
+| Status | When |
+|---|---|
+| INVALIDATED | expired, invalidated (e.g. an opposite signal), or price already at/through the stop or target |
+| NEWS RESTRICTION | inside a high-impact news window |
+| NO TRADE | weekend-gap or daily rollover window |
+| RISK LIMIT EXCEEDED | the smallest lot risks more than your limit, or the daily loss / losing-streak limit is hit |
+| PRICE DISCREPANCY | the bot's price is stale or failed a data check |
+| SPREAD TOO HIGH | spread above `max_spread_fraction_of_sl` × stop distance |
+| ENTRY TOO LATE | price is past the entry limit (`max_entry_chase_r`); Telegram warns once |
+| READY FOR MANUAL REVIEW | a new signal and every automatic check passes |
+| ENTRY STILL VALID | an older signal still inside the entry zone, every automatic check passes |
+
+The bot cannot see your broker's prices, so READY / STILL VALID come with MT5 checks: the MT5 price within
+`max_price_discrepancy` (default $1) of the bot's price, the MT5 spread limit, the entry limit, and typing the stop
+and target into the order. On the Signal tab you can type the MT5 Bid and Ask: the app re-checks spread, stop,
+target, entry limit and (when the bot's price is under 5 minutes old) price discrepancy, on the phone only.
 
 ## Market regime
 

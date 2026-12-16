@@ -38,11 +38,15 @@ class Notifier:
             return False
 
 
-def format_signal(symbol: str, analysis: dict, plan: dict, final_action: str, site_url: str | None) -> str:
+def format_signal(symbol: str, analysis: dict, plan: dict, final_action: str, site_url: str | None,
+                  checks: list[dict] | None = None) -> str:
     d = plan["direction"]
     tf = analysis["timeframe"]
     head = f"{'🟢' if d == 'BUY' else '🔴'} {d} SIGNAL" if final_action in ("BUY", "SELL") else f"⚪ NO TRADE ({d} setup)"
-    lines = [head, f"{symbol} {tf} · score {analysis['score']}/6 · {analysis['htf']} {analysis['htf_trend']}"]
+    status = ("READY FOR MANUAL REVIEW" if final_action in ("BUY", "SELL") else
+              "RISK LIMIT EXCEEDED" if plan.get("status") == "NO_TRADE_RISK_LIMIT" else "NO TRADE")
+    lines = [head, f"Status: {status}",
+             f"{symbol} {tf} · score {analysis['score']}/6 · {analysis['htf']} {analysis['htf_trend']}"]
     ri = analysis.get("regime_info") or {}
     if ri.get("label"):
         lines.append(f"Market: {ri['label']}" + (f", {ri['volatility']} volatility" if ri.get("volatility") not in (None, "unknown") else ""))
@@ -60,11 +64,13 @@ def format_signal(symbol: str, analysis: dict, plan: dict, final_action: str, si
     if plan.get("candidate"):
         lines.append("⭐ Matches the best research candidate (BUY + no chasing): +0.44R per trade in 2020-2026 "
                      "research, not proven yet")
+    if checks and final_action in ("BUY", "SELL"):
+        lines += ["", "Before entering, check in MT5:", *[f"☐ {c['detail']}" for c in checks]]
     reasons = analysis["bull_reasons"] if d == "BUY" else analysis["bear_reasons"]
     lines += ["", *[f"• {r}" for r in reasons]]
     if analysis.get("invalidation"):
         lines.append("Invalid if: " + "; ".join(analysis["invalidation"][:2]))
     if site_url:
         lines.append(site_url)
-    lines.append("Signals only – you decide every trade.")
+    lines.append("Signals only – an alert is not an instruction to enter. You decide every trade.")
     return "\n".join(lines)

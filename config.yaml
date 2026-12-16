@@ -53,6 +53,7 @@ max_signals_per_day: 6
 max_consecutive_losses: 4
 signal_expiry_candles: 48
 max_entry_chase_r: 0.3       # "too late to enter" once price ran 30% of the stop distance past the entry
+max_price_discrepancy: 1.0   # USD: if the MT5 price differs more than this from the bot's price, don't enter
 weekend_block_minutes: 120     # no new trades in the last 2 h before the Friday close (weekend gap risk); 0 = off
 rollover_block_minutes: 30     # no new trades 30 min before / after the daily 17:00-18:00 New York break; 0 = off
 

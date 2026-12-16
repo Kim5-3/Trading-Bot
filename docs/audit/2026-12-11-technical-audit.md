@@ -142,3 +142,15 @@ Result (`docs/research/2026-12-16-regimes.md`): no regime meets the block rule, 
 
 Result (`docs/research/2026-12-16-vote-independence.md`): in real setups the six votes are worth about 4.2
 independent votes (EMA trend and higher timeframe overlap most); no vote is redundant, so the live rules are unchanged.
+
+**Step 5 – execution checklist statuses, done 16 Dec 2026** (tests: 104 pass)
+
+| Item | Where |
+|---|---|
+| Nine statuses (READY FOR MANUAL REVIEW, ENTRY STILL VALID, ENTRY TOO LATE, PRICE DISCREPANCY, SPREAD TOO HIGH, NEWS RESTRICTION, RISK LIMIT EXCEEDED, INVALIDATED, NO TRADE) with fixed priority | `checklist.evaluate` |
+| Checklist per active signal: expiry, invalidation, news, timing, risk, data, spread, entry zone, regime, MT5 manual checks | `status.json` → `timeframes.<tf>.execution` |
+| Telegram: status line and "check in MT5" list on new alerts; "ENTRY TOO LATE" alert | `notifier.format_signal`, `engine._active_signals` |
+| Signal tab: status, checklist, MT5 Bid/Ask check on the phone (nothing sent) | `web/app.js` |
+| `max_price_discrepancy` setting (USD, default 1.0) | `config.yaml` |
+
+The data-quality check now runs before the checklist, so a failed check on the signal's timeframe shows as PRICE DISCREPANCY.

@@ -26,7 +26,7 @@ from .indicators import MIN_BARS, add_indicators
 from .notifier import Notifier, format_signal
 from .performance import performance, stats
 from .statistics import robustness
-from . import quality
+from . import checklist, quality
 from .markethours import market_state  # noqa: F401  (re-exported for callers and tests)
 from .risk import (NO_TRADE_COUNT, NO_TRADE_DAILY, NO_TRADE_EVENT, NO_TRADE_RISK, NO_TRADE_STREAK, OK, entry_check, net_r,
                    plan_trade, time_block)
@@ -264,34 +264,47 @@ class Engine:
                 status["errors"].append(f"Tracking {tf}: {exc}")
 
         self._evaluate_open(eval_df, get, now)
-        self._active_signals(status, tick, stale, now)
-        self._evaluate_tracked(eval_df, get, now)
-        status["requests_used"] = getattr(source, "requests_made", None)
         status["data_quality"] = {tf: quality.check(df, tf, now) for tf, df in candles.items()}
         status["data_warnings"] = [w for q in status["data_quality"].values() for w in q["warnings"]]
         for w in status["data_warnings"]:
             log.warning("Data quality: %s", w)
+        self._active_signals(status, tick, stale, now, risk_ev, block)
+        self._evaluate_tracked(eval_df, get, now)
+        status["requests_used"] = getattr(source, "requests_made", None)
 
-    def _active_signals(self, status, tick, stale, now):
-        """For each open, tradable signal: is it still sensible to enter at the current price?"""
+    def _active_signals(self, status, tick, stale, now, risk_ev=None, block=None):
+        """For each open signal: the execution checklist and final status (goldbot/checklist.py).
+        A signal is never an instruction to enter - the best status is READY FOR MANUAL REVIEW."""
         s = self.s
+        news = risk_ev.blocking.name if risk_ev is not None and risk_ev.blocking else None
+        timing = time_block(now, s)
+        account = block if block in (NO_TRADE_DAILY, NO_TRADE_STREAK) else None
         for tf in s.timeframes:
             box = status["timeframes"].get(tf)
-            if box is None:
+            if box is None or "error" in box:
                 continue
             # tradable signals, plus setups blocked only by the account size when those alerts are on
             allowed = {OK, NO_TRADE_RISK} if s.notify_no_trade else {OK}
-            live = [o for o in self.db.open_signals(tf) if o["risk_status"] in allowed and not o["invalidated_at"]]
+            live = [o for o in self.db.open_signals(tf) if o["risk_status"] in allowed]
             if not live:
+                box["execution"] = {"status": checklist.NO_TRADE, "headline": "No active signal on this timeframe.",
+                                    "can_review": False, "items": [], "expires_at": None}
                 continue
             sig = live[-1]
             chk = entry_check(sig["direction"], sig["entry"], sig["sl"], sig["tp"], tick.bid, tick.ask,
                               s.max_entry_chase_r)
-            box["active_signal"] = {k: sig[k] for k in ("id", "direction", "entry", "sl", "tp", "lots", "created_at")}
-            box["active_signal"].update(chk, checked_at=now.isoformat(timespec="seconds"), stale=stale)
-            if (not stale and not chk["ok"] and chk["moved_r"] is not None and chk["moved_r"] > s.max_entry_chase_r
+            regime = ((box.get("analysis") or {}).get("regime_info") or {}).get("label")
+            ex = checklist.evaluate(sig, chk, s, now, stale=stale, data_warnings=(status.get("data_quality", {}).get(tf) or {}).get("warnings"), news=news, timing=timing,
+                                    account_block=account, spread=tick.spread, regime=regime)
+            box["execution"] = ex
+            box["active_signal"] = {k: sig[k] for k in ("id", "direction", "entry", "sl", "tp", "lots", "created_at",
+                                                        "expires_at")}
+            box["active_signal"].update(chk, checked_at=now.isoformat(timespec="seconds"), stale=stale,
+                                        status=ex["status"])
+            if (ex["status"] == checklist.TOO_LATE and not stale and chk["moved_r"] is not None
+                    and chk["moved_r"] > s.max_entry_chase_r
                     and s.notify_too_late and self.db.alert_once(f"late:{sig['id']}")):
-                self.notifier.send(f"⏱ {sig['direction']} {tf} signal #{sig['id']}: price {chk['price']:.2f} is past "
+                self.notifier.send(f"⏱ ENTRY TOO LATE · {sig['direction']} {tf} signal #{sig['id']}: price {chk['price']:.2f} is past "
                                    f"the entry limit {chk['entry_limit']:.2f}. If you are not in yet, don't chase it - "
                                    f"entering now gives only 1:{chk['rr_now']:g}. If you are in, keep your SL/TP.")
 
@@ -399,7 +412,9 @@ class Engine:
         log.info("New %s %s signal #%s score=%s status=%s", tf, d, sid, a.score, plan["status"])
         want = (s.notify_buy if d == "BUY" else s.notify_sell) if plan["status"] == OK else s.notify_no_trade
         if want and self.db.alert_once(f"signal:{sid}"):
-            self.notifier.send(format_signal(s.symbol, a.to_dict(), plan, final, self.site_url))
+            checks = checklist.manual_checks(d, tick.ask if d == "BUY" else tick.bid, plan.get("entry_limit"),
+                                             plan["sl"], plan["entry"], s)
+            self.notifier.send(format_signal(s.symbol, a.to_dict(), plan, final, self.site_url, checks))
 
     def _invalidate(self, sig: dict, reason: str, now):
         self.db.update_signal(sig["id"], invalidated_at=now.isoformat(timespec="seconds"), invalidated_reason=reason)
