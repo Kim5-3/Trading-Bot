@@ -79,7 +79,10 @@ Keep a copy: if the key is lost or changed, the run stops instead of silently st
 
 ## Daily use
 
-- **Signal tab:** the current verdict per timeframe (**H1** by default; M15 was switched off after research showed it
+- **Today tab** (was "Signal"): the decision for the selected timeframe in a gold "hallmark" stamp, with six
+  marks for the votes, then one panel of facts: the latest signal and its result, the next high-impact news,
+  **system health** in one line, and each forward test's status. Tap a line to open its tab.
+- **Signal details** on the same tab: the current verdict per timeframe (**H1** by default; M15 was switched off after research showed it
   loses after costs), with entry, SL, TP, lot size,
   the six votes behind it, and what would invalidate it.
   Under the plan, **Lot size for your account** takes your own balance and risk % (saved only on your phone)
@@ -98,10 +101,15 @@ Keep a copy: if the key is lost or changed, the run stops instead of silently st
 - **Journal tab:** log the trades you actually take in MT5: direction, lots, entry, exit and the P/L MT5 shows.
   It gives your real win rate, profit factor, drawdown and losing streak, split into "followed the bot" and
   "my own trades". It is stored **only on your phone** (browser storage), never uploaded. Use *Export*
-  now and then to keep a backup file. Deleting Safari website data erases it.
+  now and then to keep a backup file. Deleting Safari website data erases it. **Export spreadsheet (CSV)**
+  saves the trades for Numbers or Excel (text that starts like a formula is kept as text). Breakdowns show trades,
+  win rate and P/L by direction, month, weekday and (for trades linked to a signal) timeframe.
   Pick the **bot signal you followed** (signal numbers are shown in History) and the journal compares your trade
   with the plan: late or worse entries, winners closed before the take profit, exits past the stop loss, and your
   average R against the bot's R on the same signals.
+- **More tab:** **System health** checks the bot's 15-minute schedule, the last run, price data age, the backup
+  source, data checks, the news calendar and Telegram, each with a ✓ / ! / ✗. **Appearance**: Auto (follows the
+  iPhone), Light or Dark, saved on the phone.
 - Change settings by editing `config.yaml` on GitHub (the GitHub iPhone app works). The next run uses them.
 
 ## How a signal is decided

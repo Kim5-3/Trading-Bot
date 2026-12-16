@@ -4,7 +4,7 @@
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (v, d = 2) => (v === null || v === undefined || Number.isNaN(Number(v)) ? "—" : Number(v).toFixed(d));
-const money = (v) => (v === null || v === undefined ? "—" : "$" + Number(v).toFixed(2));
+const money = (v) => (v === null || v === undefined || Number.isNaN(Number(v)) ? "—" : (Number(v) < 0 ? "−$" : "$") + Math.abs(Number(v)).toFixed(2));
 const when = (iso) => (iso ? new Date(iso).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
 const ago = (iso) => { if (!iso) return "—"; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
 const cap = (s) => (s ? String(s)[0].toUpperCase() + String(s).slice(1) : "—");
@@ -13,6 +13,19 @@ const pct = (v) => (v === null || v === undefined ? "—" : v + "%");
 const ci = (c, suffix = "") => (c ? `${c[0]}${suffix} … ${c[1]}${suffix}` : "—");
 
 let status = null;
+let tracking = null;        // tracking.json for the dashboard (forward-test statuses), refreshed every few minutes
+let trackingAt = 0;
+
+// ---------------------------------------------------------------- theme (Auto follows the iPhone setting)
+const THEME_KEY = "gold_theme";
+function applyTheme(mode = localStorage.getItem(THEME_KEY) || "auto") {
+  if (mode === "auto") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = mode;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#15181d";
+}
+applyTheme();
+window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => applyTheme());
 const regimeStudies = {};   // timeframe -> regimes_<tf>.json (research), loaded once
 let tab = "signal";
 let selectedTf = localStorage.getItem("gold_tf");
@@ -78,6 +91,75 @@ function banners() {
   $("banners").innerHTML = out.join("");
 }
 
+// ---------------------------------------------------------------- system health (shared by Today and More)
+function health() {
+  const s = status, out = [];
+  const add = (check, state, detail) => out.push({ check, state, detail });
+  const age = (Date.now() - new Date(s.updated_at)) / 60000, open = marketShouldBeOpen();
+  if (!open) add("Bot schedule", "info", `Market closed – last run ${ago(s.updated_at)}`);
+  else if (age <= 25) add("Bot schedule", "ok", `Last run ${ago(s.updated_at)} (every 15 min)`);
+  else if (age <= 40) add("Bot schedule", "warn", `Last run ${ago(s.updated_at)} – a run may have been skipped`);
+  else add("Bot schedule", "fail", `No run for ${Math.round(age)} min – check the cron-job.org timer or press Run workflow on GitHub`);
+  if ((s.errors || []).length) add("Last run", "fail", s.errors.join("; "));
+  else if (s.last_success_at && s.updated_at && new Date(s.updated_at) - new Date(s.last_success_at) > 20 * 60000)
+    add("Last run", "warn", `Last fully successful run ${ago(s.last_success_at)}`);
+  else add("Last run", "ok", "Completed without errors");
+  const m = s.market || {};
+  if (m.state === "stale") add("Price data", "fail", m.message || "Price data is old");
+  else if (s.price) add("Price data", "ok", `${s.data_source}, price ${Math.round(s.price.age_minutes ?? 0)} min old at the last run`);
+  if (s.data_backup) add("Data source", "warn", s.data_backup);
+  const dw = s.data_warnings || [];
+  add("Data checks", dw.length ? "warn" : "ok", dw.length ? dw.join("; ") : "No missing candles or price jumps");
+  const src = (s.events && s.events.sources) || [];
+  const bad = src.filter((x) => /blocked|unavailable|fail|error|stale/i.test(x));
+  add("News calendar", bad.length ? "warn" : "ok", bad.length ? bad.join("; ") : (src.join("; ") || "Loaded"));
+  add("Telegram alerts", s.telegram ? "ok" : "warn", s.telegram ? "On" : "Off – no phone alerts");
+  return out;
+}
+
+function healthSummary(items) {
+  const fails = items.filter((i) => i.state === "fail").length, warns = items.filter((i) => i.state === "warn").length;
+  if (fails) return { cls: "bad-text", text: `${fails} problem${fails > 1 ? "s" : ""}` + (warns ? `, ${warns} warning${warns > 1 ? "s" : ""}` : "") };
+  if (warns) return { cls: "warn-text", text: `${warns} warning${warns > 1 ? "s" : ""}` };
+  return { cls: "good-text", text: "All normal" };
+}
+
+const MARK = { ok: "✓", fail: "✗", warn: "!", info: "•", manual: "☐" };
+function checklistHtml(items) {
+  return `<ul class="checklist">${items.map((i) => `<li class="ck-${esc(i.state)}"><span class="mark">${MARK[i.state] || "•"}</span>
+    <div><b>${esc(i.check)}</b><div class="small">${esc(i.detail)}</div></div></li>`).join("")}</ul>`;
+}
+
+// ---------------------------------------------------------------- today (dashboard facts under the hallmark)
+async function loadTracking() {
+  if (Date.now() - trackingAt < 5 * 60000) return;
+  trackingAt = Date.now();
+  try { tracking = await load("tracking.json"); if (tab === "signal") renderToday(); } catch (e) { /* not published yet */ }
+}
+
+function renderToday() {
+  const s = status, lines = [];
+  const line = (what, val, sub = "", cls = "") => lines.push(`<div class="line"><div class="what">${esc(what)}</div>
+    <div class="val ${cls}">${val}${sub ? `<span class="small">${sub}</span>` : ""}</div></div>`);
+  const ls = s.latest_signal;
+  if (ls) {
+    const res = ls.outcome === "OPEN" ? (ls.invalidated_at ? "open, invalidated" : "open") : `${ls.outcome}${ls.r_multiple == null ? "" : ` ${num(ls.r_multiple)}R`}`;
+    line("Latest signal", `<a href="#history">${esc(ls.direction)} ${esc(ls.timeframe)} #${esc(ls.id)}</a>`, `${esc(ago(ls.created_at))} · ${esc(res)}`,
+      ls.direction === "BUY" ? "good-text" : "bad-text");
+  } else line("Latest signal", "None yet");
+  const up = ((s.events || {}).upcoming || [])[0];
+  line("Next news", up ? esc(up.name) : "None in the next 7 days", up ? esc(when(up.time)) : "");
+  const sum = healthSummary(health());
+  line("System", `<a href="#more">${esc(sum.text)}</a>`, `last run ${esc(ago(s.updated_at))}`, sum.cls);
+  if (tracking && tracking.setups) {
+    Object.entries(tracking.setups).forEach(([name, v]) => {
+      const pr = v.promotion;
+      if (pr) line(name, `<a href="#results">${esc(pr.status)}</a>`, `${pr.closed} of 100 closed trades`);
+    });
+  }
+  $("today-card").innerHTML = lines.join("");
+}
+
 // ---------------------------------------------------------------- signal tab
 function renderSignal() {
   banners();
@@ -115,12 +197,13 @@ function renderSignal() {
   else if (t.final_reason) sub = `${a.direction} ${a.score}/6 but: ${t.final_reason}`;
   else if (a.grade === "moderate") sub = `Moderate ${a.direction} setup (${a.score}/6) – needs more confirmation`;
   else sub = `No qualified setup (best ${a.score}/6)`;
-  $("signal-card").className = "card signal " + fin.replace(" ", "_");
-  $("signal-card").innerHTML = `
+  $("signal-card").className = "card signal " + fin.replace(" ", "_") + ((fin === "BUY" || fin === "SELL") && t.fresh ? " fresh" : "");
+  $("signal-card").innerHTML = `<div class="stamp">
     <div class="action">${esc(fin)}</div>
     <div class="sub">${esc(sub)}</div>
-    <div class="meter">${[1, 2, 3, 4, 5, 6].map((i) => `<i class="${i <= a.score ? "on" : ""}"></i>`).join("")}</div>
-    <div class="sub small">${esc(selectedTf)} candle closed ${esc(ago(t.last_closed_candle))}${t.fresh ? "" : " · too old to signal"}</div>`;
+    <div class="meter" role="img" aria-label="${a.score} of 6 votes">${[1, 2, 3, 4, 5, 6].map((i) => `<i class="${i <= a.score ? "on" : ""}"></i>`).join("")}</div>
+    <div class="sub small">${esc(selectedTf)} candle closed ${esc(ago(t.last_closed_candle))}${t.fresh ? "" : " – too old to signal"}</div></div>`;
+  renderToday();
 
   renderEntry(t.active_signal, t.execution);
 
@@ -547,7 +630,13 @@ async function renderMore() {
   const s = status.settings || {}, acc = status.account || {};
   let logs = [];
   try { logs = await load("log.json"); } catch (e) { /* none */ }
+  const mode = localStorage.getItem(THEME_KEY) || "auto";
+  const hl = health(), hs = healthSummary(hl);
   $("more").innerHTML = `
+    <div class="card"><h3>System health · <span class="${hs.cls}">${esc(hs.text)}</span></h3>${checklistHtml(hl)}</div>
+    <div class="card"><h3>Appearance</h3><div class="seg" role="group" aria-label="Appearance">
+      ${["auto", "light", "dark"].map((m) => `<button data-theme-mode="${m}" class="${m === mode ? "on" : ""}" aria-pressed="${m === mode}">${cap(m)}</button>`).join("")}
+      </div><p class="hint">Auto follows your iPhone's light or dark setting. Saved on this phone only.</p></div>
     <div class="card"><h3>Risk settings</h3><div class="grid">
       ${s.account_balance !== undefined ? kv("Balance", money(s.account_balance)) + kv("Risk per trade", s.risk_percent + "% = " + money(acc.risk_amount))
         : kv("Balance", "Private (not published)") + kv("Risk per trade", s.risk_percent + "%")}
@@ -556,7 +645,7 @@ async function renderMore() {
       ${kv("Pause after losses", s.max_consecutive_losses + " in a row")}${kv("Leverage (margin check)", "1:" + s.leverage)}
       ${kv("Spread / slippage", "$" + num(s.assumed_spread) + " / $" + num(s.slippage))}${kv("Min score", s.min_score + "/6")}
     </div><p class="hint">Change these in config.yaml in your GitHub project (the GitHub iPhone app works). Takes effect on the next run.</p></div>
-    <div class="card"><h3>System</h3><div class="grid">
+    <div class="card"><h3>System details</h3><div class="grid">
       ${kv("Last run", when(status.updated_at))}${kv("Data source", status.data_source)}
       ${kv("Telegram alerts", status.telegram ? "On" : "Off")}${kv("API requests last run", status.requests_used ?? "—")}
       ${kv("Last successful run", when(status.last_success_at))}${kv("Version", status.version || "—")}
@@ -565,6 +654,9 @@ async function renderMore() {
     </div></div>
     <div class="card"><h3>System log (last run)</h3><div class="log">${logs.length ? logs.map((l) => `<div class="${l.level === "ERROR" ? "bad-text" : l.level === "WARNING" ? "warn-text" : ""}">${esc(l.time.slice(11, 19))} ${esc(l.msg)}</div>`).join("") : "No log yet."}</div></div>
     <div class="card"><h3>About</h3><p class="small">Signals-only analysis of gold (XAU/USD). Nothing here can place trades. No system is 100% accurate and losses can exceed planned risk because of gaps and slippage.</p></div>`;
+  $("more").querySelectorAll("[data-theme-mode]").forEach((b) => b.addEventListener("click", () => {
+    localStorage.setItem(THEME_KEY, b.dataset.themeMode); applyTheme(b.dataset.themeMode); renderMore();
+  }));
 }
 
 // ---------------------------------------------------------------- journal (your real MT5 trades)
@@ -583,6 +675,34 @@ function jStats(rows) {
   return { n: pl.length, wins: wins.length, total: eq, winRate: pl.length ? Math.round(100 * wins.length / pl.length) : null,
     avgWin: wins.length ? gw / wins.length : null, avgLoss: losses.length ? -gl / losses.length : null,
     pf: gl > 0 ? gw / gl : null, dd, maxStreak };
+}
+
+function jBreakdown(title, rows, keyFn, sortKey = (k) => k) {
+  const g = {};
+  rows.forEach((r) => { const k = keyFn(r); if (k) (g[k] = g[k] || []).push(r); });
+  const keys = Object.keys(g).sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : sortKey(a) > sortKey(b) ? 1 : 0));
+  if (keys.length < 1) return "";
+  return `<div class="card"><h3>${esc(title)}</h3><table class="brk"><thead><tr><th></th><th>Trades</th><th>Win rate</th><th>Total P/L</th></tr></thead><tbody>
+    ${keys.map((k) => { const st = jStats(g[k]); return `<tr><td>${esc(k)}</td><td>${st.n}</td><td>${st.winRate == null ? "—" : st.winRate + "%"}</td>
+      <td class="${st.total >= 0 ? "good-text" : "bad-text"}">${money(st.total)}</td></tr>`; }).join("")}</tbody></table></div>`;
+}
+
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const CSV_COLS = ["time", "direction", "lots", "entry", "exit", "pl", "followed", "signal", "notes"];
+function jCsv(rows) {
+  const cell = (v) => {
+    if (typeof v === "number") return String(v);
+    let x = String(v ?? "");
+    if (/^[=+\-@\t]/.test(x)) x = "'" + x;            // text starting like a formula is kept as text
+    return /[",\n\r']/.test(x) ? `"${x.replace(/"/g, '""')}"` : x;
+  };
+  return [CSV_COLS.join(","), ...rows.map((r) => CSV_COLS.map((c) => cell(c === "followed" ? (r.followed ? "yes" : "no") : r[c])).join(","))].join("\r\n");
+}
+
+function jDownload(text, type, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
 }
 
 function jBlock(title, st) {
@@ -648,6 +768,10 @@ async function renderJournal() {
     ${jBlock("All my trades", all)}
     ${jBlock("When I followed the bot", followed)}
     ${jBlock("My own trades", own)}
+    ${rows.length >= 2 ? jBreakdown("By direction", rows, (r) => r.direction) +
+      jBreakdown("By month", rows, (r) => (r.time || "").slice(0, 7)) +
+      jBreakdown("By weekday", rows, (r) => (r.time ? WEEKDAYS[(new Date(r.time).getDay() + 6) % 7] : ""), (k) => WEEKDAYS.indexOf(k)) +
+      jBreakdown("By timeframe (trades linked to a signal)", rows, (r) => (sigById[String(r.signal)] || {}).timeframe) : ""}
     ${linked.length ? `<div class="card"><h3>You vs the bot's plan</h3><div class="grid">
         ${kv("Trades linked to a signal", linked.length)}
         ${kv("Your average R", yourAvg === null ? "—" : num(yourAvg) + "R")}
@@ -671,8 +795,9 @@ async function renderJournal() {
         <div><button class="link" data-del="${esc(r.id)}">delete</button></div></div></div>`;
     }).join("")}</div>` : ""}
     <div class="card"><h3>Backup</h3>
-      <p class="small">Your journal lives only in this browser. Export it now and then (save the file in iCloud Drive / Files).</p>
-      <div class="btns"><button class="btn" id="jexport">Export</button>
+      <p class="small">Your journal lives only in this browser. Export it now and then (save the file in iCloud Drive / Files).
+      The backup file can be imported again; the spreadsheet file opens in Numbers or Excel.</p>
+      <div class="btns"><button class="btn" id="jexport">Export backup</button><button class="btn ghost" id="jcsv">Export spreadsheet (CSV)</button>
       <label class="btn">Import<input id="jimport" type="file" accept="application/json,.json" hidden></label></div>
     </div>`;
 
@@ -701,11 +826,11 @@ async function renderJournal() {
     if (!confirm("Delete this trade from the journal?")) return;
     jSave(jLoad().filter((r) => r.id !== b.dataset.del)); renderJournal();
   }));
-  $("jexport").addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify(jLoad(), null, 1)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = `gold-journal-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a); a.click(); a.remove();
+  const day = new Date().toISOString().slice(0, 10);
+  $("jexport").addEventListener("click", () => jDownload(JSON.stringify(jLoad(), null, 1), "application/json", `gold-journal-${day}.json`));
+  $("jcsv").addEventListener("click", () => {
+    const all = jLoad().sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+    jDownload("\ufeff" + jCsv(all), "text/csv", `gold-journal-${day}.csv`);
   });
   $("jimport").addEventListener("change", async (ev) => {
     const file = ev.target.files[0]; if (!file) return;
@@ -753,7 +878,7 @@ async function refresh() {
   try {
     status = await load("status.json");
     renderHeader();
-    if (tab === "signal") { renderSignal(); loadRegimeStudy(selectedTf); }
+    if (tab === "signal") { renderSignal(); loadRegimeStudy(selectedTf); loadTracking(); }
     else if (tab === "history") await renderHistory();
     else if (tab === "results") await renderResults();
     else if (tab === "calendar") renderCalendar();

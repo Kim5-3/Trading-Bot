@@ -165,3 +165,15 @@ The data-quality check now runs before the checklist, so a failed check on the s
 | Same health check for the live six-vote rules ("SUPPORTED") | `tracking.json` → `live_rules` |
 | Immutable forward-test records: SQLite triggers block edits to the original signal, changes to closed results and deletes; signal conditions recorded | `db.py`, `engine._track` |
 | Results tab: status, requirement checklist, history | `web/app.js` |
+
+**Step 7 – app upgrade, done 16 Dec 2026** (tests: 117 pass; screenshots checked in both themes)
+
+| Item | Where |
+|---|---|
+| Today dashboard: decision hallmark (iOS serif, six vote marks), latest signal, next news, system health line, forward-test statuses | `web/app.js` `renderToday`, `web/style.css` |
+| System health checklist: schedule, last run, price data, backup, data checks, news calendar, Telegram | `health()`, More tab |
+| Light / dark / auto theme via colour tokens; meta theme-color follows | `applyTheme`, `style.css` |
+| Journal CSV export (formula-safe text) and breakdowns by direction, month, weekday, timeframe | `jCsv`, `jBreakdown` |
+| Negative amounts shown as −$12.40 | `money()` |
+
+No external fonts or scripts: the strict Content-Security-Policy is unchanged.
