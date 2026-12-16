@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SCHEMA_VERSION = 3
@@ -51,6 +51,11 @@ BEFORE DELETE ON tracked
 BEGIN SELECT RAISE(ABORT, 'forward-test records cannot be deleted'); END;
 CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS alerts (key TEXT PRIMARY KEY, sent_at TEXT NOT NULL);
+-- One row per checked candle: the verdict and why (the "why no signal" report). Kept 60 days.
+CREATE TABLE IF NOT EXISTS candle_log (
+    timeframe TEXT NOT NULL, candle_time TEXT NOT NULL, checked_at TEXT NOT NULL,
+    direction TEXT, score INTEGER NOT NULL, kind TEXT NOT NULL, reason TEXT, missing TEXT,
+    PRIMARY KEY (timeframe, candle_time));
 """
 
 
@@ -109,6 +114,22 @@ class Database:
             cur = self._conn.execute("INSERT OR IGNORE INTO alerts(key, sent_at) VALUES (?, ?)",
                                      (key, datetime.now(timezone.utc).isoformat(timespec="seconds")))
             return cur.rowcount == 1
+
+    # ---------- candle log
+    def log_candle(self, row: dict, keep_days: int = 60) -> bool:
+        """Record one checked candle (first verdict wins). True if it was new."""
+        cols, marks = ", ".join(row), ", ".join("?" for _ in row)
+        with self._lock, self._conn:
+            cur = self._conn.execute(f"INSERT OR IGNORE INTO candle_log ({cols}) VALUES ({marks})", list(row.values()))
+            if cur.rowcount:
+                cutoff = (datetime.fromisoformat(row["checked_at"]) - timedelta(days=keep_days)).isoformat()
+                self._conn.execute("DELETE FROM candle_log WHERE checked_at < ?", (cutoff,))
+            return cur.rowcount == 1
+
+    def candle_log(self, since: str) -> list[dict]:
+        with self._lock:
+            return [dict(r) for r in self._conn.execute(
+                "SELECT * FROM candle_log WHERE candle_time >= ? ORDER BY candle_time", (since,))]
 
     # ---------- signals
     def insert_signal(self, row: dict) -> int | None:

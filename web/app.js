@@ -87,11 +87,30 @@ function banners() {
   else if (pr && pr.state === "CAUTION") out.push(`<div class="banner warn">🛡️ <b>Caution</b> – ${esc(pr.reason)}</div>`);
   (s.errors || []).forEach((x) => out.push(`<div class="banner bad">${esc(x)}</div>`));
   (s.data_warnings || []).forEach((x) => out.push(`<div class="banner warn">Data check: ${esc(x)}</div>`));
+  (s.data_notes || []).forEach((x) => out.push(`<div class="banner">Note: ${esc(x)}</div>`));
   if (s.data_backup) out.push(`<div class="banner warn">${esc(s.data_backup)} Prices may differ slightly from usual.</div>`);
   if (s.market && s.market.state === "stale") out.push(`<div class="banner warn">${esc(s.market.message)} – no new signals until data is live.</div>`);
   const age = (Date.now() - new Date(s.updated_at)) / 60000;
   if (age > 40 && marketShouldBeOpen()) out.push(`<div class="banner warn">The bot has not run for ${Math.round(age)} min although the market is open. Data shown may be old – check the cron-job.org timer or press Run workflow on GitHub.</div>`);
   $("banners").innerHTML = out.join("");
+}
+
+// ---------------------------------------------------------------- why no signal (candle diary)
+const WHY_LABEL = { signal: "Signals sent", no_trade: "Blocked by a rule (NO TRADE)", late: "Found too late (missed run)",
+  htf: "Against the higher-timeframe trend", filter: "Stopped by a safety filter", near: "Close calls (one vote short)", weak: "No setup" };
+function whyHtml() {
+  const d = status.diary;
+  if (!d || !d.week || !d.week.checked) return "";
+  const row = (k) => `<tr><td>${esc(WHY_LABEL[k])}</td><td class="r">${d.day.counts[k]}</td><td class="r">${d.week.counts[k]}</td></tr>`;
+  const recent = d.week.recent || [];
+  return `<h3 class="mt">Why no signal</h3>
+    <p class="small">${esc(d.day.headline)} in the last 24 hours.</p>
+    <table class="brk"><thead><tr><th>Candles checked</th><th class="r">24 h</th><th class="r">7 days</th></tr></thead><tbody>
+      ${Object.keys(WHY_LABEL).filter((k) => d.week.counts[k]).map(row).join("")}
+      <tr><td><b>Total</b></td><td class="r"><b>${d.day.checked}</b></td><td class="r"><b>${d.week.checked}</b></td></tr></tbody></table>
+    ${recent.length ? `<h3 class="mt">Closest setups this week</h3><ul class="reasons small">${recent.map((r) => `<li><b>${esc(r.direction || "—")} ${esc(r.timeframe)} ${r.score}/6</b> · ${esc(when(r.candle_time))}<br>
+      ${esc(r.kind === "near" && r.missing ? "Missing: " + r.missing : (r.reason || WHY_LABEL[r.kind]))}</li>`).join("")}</ul>` : ""}
+    <p class="hint">Each closed candle is checked once. A quiet week with close calls means the bot is working and waiting; no candles checked means it isn't running.</p>`;
 }
 
 // ---------------------------------------------------------------- system health (shared by Today and More)
@@ -112,7 +131,9 @@ function health() {
   else if (s.price) add("Price data", "ok", `${s.data_source}, price ${Math.round(s.price.age_minutes ?? 0)} min old at the last run`);
   if (s.data_backup) add("Data source", "warn", s.data_backup);
   const dw = s.data_warnings || [];
-  add("Data checks", dw.length ? "warn" : "ok", dw.length ? dw.join("; ") : "No missing candles or price jumps");
+  add("Data checks", dw.length ? "warn" : "ok", dw.length ? dw.join("; ")
+    : "No missing candles, jumps or stuck prices; timeframes and live price agree");
+  (s.data_notes || []).forEach((x) => add("Market gap", "info", x));
   const src = (s.events && s.events.sources) || [];
   const bad = src.filter((x) => /blocked|unavailable|fail|error|stale/i.test(x));
   add("News calendar", bad.length ? "warn" : "ok", bad.length ? bad.join("; ") : (src.join("; ") || "Loaded"));
@@ -175,6 +196,9 @@ function renderToday() {
     line("Latest signal", `<a href="#history">${esc(ls.direction)} ${esc(ls.timeframe)} #${esc(ls.id)}</a>`, `${esc(ago(ls.created_at))} · ${esc(res)}`,
       ls.direction === "BUY" ? "good-text" : "bad-text");
   } else line("Latest signal", "None yet");
+  const dd = s.diary && s.diary.day;
+  if (dd && dd.checked) line("Last 24 hours", dd.counts.signal ? "Signal sent" : "No signal",
+    esc(dd.headline.replace(/^No signal: /, "")), dd.counts.signal ? "good-text" : "");
   const up = ((s.events || {}).upcoming || [])[0];
   line("Next news", up ? esc(up.name) : "None in the next 7 days", up ? esc(when(up.time)) : "");
   if (pLoad(PKEY).start && paperSignals) {
@@ -276,7 +300,7 @@ function renderSignal() {
       <p class="small">No signal right now – nothing to enter. When a 5/6 setup appears, this card shows the
       <b>entry</b>, <b>stop loss</b>, <b>take profit</b> and lot size, and Telegram sends the same at once.</p>
       <p class="hint">Signals need 5 of 6 votes with the ${esc(a.htf || "higher")} trend agreeing – about 1–2 a week,
-      none in choppy weeks. Past signals with their levels are in the History tab.</p>`;
+      none in choppy weeks. Past signals with their levels are in the History tab.</p>${whyHtml()}`;
   }
 
   const st = a.structure || {};

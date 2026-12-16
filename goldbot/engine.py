@@ -26,7 +26,7 @@ from .indicators import MIN_BARS, add_indicators
 from .notifier import Notifier, format_signal
 from .performance import performance, stats
 from .statistics import robustness
-from . import checklist, promotion, protection, quality, reminders
+from . import checklist, diary, promotion, protection, quality, reminders
 from .markethours import market_state  # noqa: F401  (re-exported for callers and tests)
 from .risk import (NO_TRADE_COUNT, NO_TRADE_DAILY, NO_TRADE_EVENT, NO_TRADE_RISK, NO_TRADE_STREAK, NO_TRADE_WEEKLY, OK, entry_check, net_r,
                    plan_trade, time_block)
@@ -107,6 +107,10 @@ def write_json(path: Path, data) -> None:
 # they are removed from published JSON unless publish_account_details is true. Telegram (private) keeps them.
 PRIVATE_FIELDS = frozenset({"balance", "account_balance", "risk_amount", "lots", "potential_loss",
                             "potential_profit", "min_lot_risk", "min_lot_margin", "pnl"})
+
+
+def _short_time(iso: str) -> str:
+    return datetime.fromisoformat(iso).strftime("%a %d %b %H:%M")
 
 
 def _private(o):
@@ -315,6 +319,11 @@ class Engine:
         self._evaluate_open(eval_df, get, now)
         status["data_quality"] = {tf: quality.check(df, tf, now) for tf, df in candles.items()}
         status["data_warnings"] = [w for q in status["data_quality"].values() for w in q["warnings"]]
+        by_size = sorted(candles, key=lambda tf: TIMEFRAME_MINUTES[tf])
+        for lo_tf, hi_tf in zip(by_size, by_size[1:]):   # e.g. M5 -> H1 -> H4
+            status["data_warnings"] += quality.cross_check(candles[lo_tf], lo_tf, candles[hi_tf], hi_tf, now)
+        status["data_warnings"] += quality.quote_check(tick.bid, eval_df, s.eval_timeframe, now)
+        status["data_notes"] = [x for q in status["data_quality"].values() for x in q.get("notes", [])]
         for w in status["data_warnings"]:
             log.warning("Data quality: %s", w)
         self._active_signals(status, tick, stale, now, risk_ev, block)
@@ -426,6 +435,9 @@ class Engine:
                 self._record(a, plan, final, tick, now)
         elif a.blockers and a.direction and a.score >= s.min_score:
             final, reason = "WAIT", a.blockers[0]
+        verdict = diary.classify(a, final, reason, fresh, s.min_score)
+        self.db.log_candle({"timeframe": tf, "candle_time": a.candle_time, "checked_at": now.isoformat(timespec="seconds"),
+                            **verdict})
         return {"analysis": a.to_dict(), "plan": plan, "final_action": final, "final_reason": reason,
                 "fresh": fresh, "delay_minutes": round(delay, 1), "last_closed_candle": close_time.isoformat()}
 
@@ -581,6 +593,8 @@ class Engine:
         rows = self.db.all_signals()
         status["latest_signal"] = rows[-1] if rows else None
         self._protection(now, status)
+        status["diary"] = {"day": diary.summary(self.db.candle_log((now - timedelta(days=1)).isoformat()), s.min_score),
+                           "week": diary.summary(self.db.candle_log((now - timedelta(days=7)).isoformat()), s.min_score)}
         status["settings"] = {k: getattr(s, k) for k in (
             "timeframes", "min_score", "watch_score", "require_htf_agreement", "account_balance", "risk_percent",
             "reward_risk", "sl_atr_multiplier", "sl_min_atr", "sl_max_atr", "assumed_spread", "slippage",
@@ -667,7 +681,8 @@ class Engine:
         st = stats(closed)
         self.notifier.send(f"📊 Daily summary {today}\nNew signals: {len(created)} "
                            f"({sum(1 for r in created if r['risk_status'] == OK)} within risk)\n"
-                           f"Closed: {st['closed']} · wins {st['wins']} · losses {st['losses']} · {st['total_r']:+.2f}R")
+                           f"Closed: {st['closed']} · wins {st['wins']} · losses {st['losses']} · {st['total_r']:+.2f}R\n"
+                           f"Candles today: {diary.summary(self.db.candle_log(day), s.min_score)['headline']}")
 
     def _weekly_report(self, now, rows):
         """Sunday report (once per week): the last 7 days, all-time record, forward test, next week's news."""
@@ -689,6 +704,11 @@ class Engine:
         if allt["closed"]:
             lines.append(f"All-time: {allt['closed']} closed · win rate {allt['win_rate']}% · "
                          f"{allt['expectancy_r']:+.2f}R per trade" + ("" if allt["reliable"] else " (too few to judge)"))
+        why = diary.summary(self.db.candle_log(since), s.min_score)
+        lines.append(f"Why {'not more' if created else 'no'} signals: {why['headline']}")
+        lines += [f"• {_short_time(r['candle_time'])} {r['timeframe']} {r['direction']} {r['score']}/6 – "
+                  + (f"missing {r['missing']}" if r["kind"] == "near" and r["missing"] else (r["reason"] or diary.LABELS[r["kind"]]))
+                  for r in why["recent"][:3]]
         tracked = self.db.tracked()
         for name in s.track_setups:
             mine = [r for r in tracked if r["setup"] == name]

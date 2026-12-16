@@ -98,6 +98,11 @@ Keep a copy: if the key is lost or changed, the run stops instead of silently st
 - **Telegram** pings you for new signals, take profit or stop loss reached, invalidations, news
   warnings, data problems, a daily summary and a **Sunday weekly report** (last week, forward test,
   next week's news). Each alert is sent once. A one-time "Gold bot connected" message confirms the setup.
+- **Why no signal:** every closed candle is checked once and recorded with its verdict: signal, blocked by a
+  rule, found too late, against the higher-timeframe trend, stopped by a safety filter, close call (one vote
+  short, with the missing votes) or no setup. Today shows the last 24 hours in one line; under *Entry, stop &
+  target* a table compares 24 hours with 7 days and lists the closest setups. The daily summary and Sunday report
+  say the same in Telegram. Kept 60 days.
 - **Account protection:** one state for the whole account on Today, in More and in the signal checklist:
   NORMAL, CAUTION (half a loss limit used, or one loss before the streak pause), MARGIN WARNING (the balance in
   `config.yaml` is too small for 0.01 lot – follow on demo), DAILY LOSS LIMIT, WEEKLY LOSS LIMIT
@@ -381,7 +386,11 @@ most), and removing any one vote made the results worse, so the rules are unchan
 ## Data checks and cost stress test
 
 Every run checks the candles it used: candles missing inside trading hours (weekend and the daily
-17:00–18:00 New York break are expected) and price jumps of more than 3 ATR between continuous candles.
+17:00–18:00 New York break are expected), price jumps of more than 3 ATR between continuous candles, a price
+that hasn't moved for 3 closed candles (stuck feed), candle times in the future (clock problem), H1 and H4
+candles that don't equal the M5 / H1 candles inside them (Twelve Data matched exactly over 9,451 real hours,
+so any difference is a bad download), and a live price more than 0.5% from the last closed candle. A market that
+reopens more than 1 ATR from the last close shows as a note (about 4% of reopenings), not as a data error.
 Problems show as a yellow banner; per-timeframe counts, the version and the last successful run are in *More → System*.
 A stop that is gapped through (weekend, news) is recorded at the gap price, not the stop price, in both the
 backtest and live tracking. The research adds a **cost stress test**: the same rules with spread and slippage

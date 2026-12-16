@@ -190,10 +190,12 @@ No external fonts or scripts: the strict Content-Security-Policy is unchanged.
 
 All eight steps of the upgrade plan are done.
 
-**Extras after the plan, 16 Dec 2026** (tests: 141 pass)
+**Extras after the plan, 16 Dec 2026** (tests: 152 pass)
 
 | Item | Where |
 |---|---|
 | Account protection state (NORMAL / CAUTION / MARGIN WARNING / DAILY LOSS LIMIT / WEEKLY LOSS LIMIT / TRADING DISABLED), new weekly loss limit, Telegram alert on change | `goldbot/protection.py`, `engine._protection`, `NO_TRADE_WEEKLY` |
 | News calendar coverage per kind of news with official sources; 30-day warning in System health and Telegram | `events.coverage`, `engine._calendar_reminders`, Calendar tab |
 | Expiry reminders (30, 7, 1 days and after) for plans and tokens listed in `config.yaml` | `goldbot/reminders.py`, `engine._expiry_reminders` |
+| Why no signal: one verdict per checked candle (60 days), in status, Today, the daily summary and the Sunday report | `goldbot/diary.py`, `db.candle_log` |
+| More data checks: stuck price, future candle times, reopening gap (note), H1/H4 vs the candles inside them, live price vs last candle | `quality.check`, `quality.cross_check`, `quality.quote_check` |
