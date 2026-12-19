@@ -1,0 +1,258 @@
+{
+ "promotion_rules": "Promotion and demotion rules for forward-tested strategies (and a health check for the live rules).\n\nReaching 100 trades is NOT enough. A strategy is only \"ELIGIBLE FOR REVIEW\" when every gate passes, and even\nthen nothing switches on by itself: the user decides and changes config.yaml. When the evidence gets worse the\nstatus is downgraded automatically.\n\nStatuses:\n  FORWARD TESTING      fewer than MIN_JUDGE closed trades - too early to judge\n  ON TRACK             no deterioration, but not every promotion gate passes yet\n  ELIGIBLE FOR REVIEW  every gate passes (live rules: \"SUPPORTED\")\n  UNDER WATCH          evidence deteriorated: average R <= 0, or the last RECENT trades average < RECENT_FLOOR\n  DEMOTED              the whole 95% range of the average R is below zero\n\nPromotion gates (all required):\n  sample       >= MIN_PROMOTE closed trades\n  edge         streak-aware (block bootstrap) 95% range for the average R above zero\n  costs        still positive with spread and slippage doubled\n  stability    both halves of the forward test positive\n  regimes      no market regime with >= REGIME_MIN trades losing more than REGIME_FLOOR R per trade\n  backtest     forward average R at least half the backtest's (when a backtest reference exists)",
+ "live_rules": {
+  "status": "FORWARD TESTING",
+  "explain": "Too early to judge - keep collecting trades.",
+  "closed": 0,
+  "expectancy_r": null,
+  "expectancy_block_ci95": null,
+  "recent_expectancy_r": null,
+  "gates": [
+   {
+    "gate": "Sample",
+    "ok": false,
+    "detail": "0 of 100 closed trades"
+   },
+   {
+    "gate": "Edge",
+    "ok": false,
+    "detail": "95% range not available yet"
+   },
+   {
+    "gate": "Costs",
+    "ok": false,
+    "detail": "with costs doubled: no trades"
+   },
+   {
+    "gate": "Stability",
+    "ok": false,
+    "detail": "needs 20+ trades"
+   },
+   {
+    "gate": "Regimes",
+    "ok": false,
+    "detail": "needs 30+ trades"
+   },
+   {
+    "gate": "Backtest",
+    "ok": false,
+    "detail": "backtest +0.10R"
+   }
+  ],
+  "gates_passed": 0,
+  "gates_total": 6,
+  "warnings": [],
+  "reference_r": 0.1,
+  "history": [
+   {
+    "time": "2026-12-19T01:05:50+00:00",
+    "status": "FORWARD TESTING",
+    "closed": 0
+   }
+  ]
+ },
+ "note": "Forward test: research candidates recorded live on NEW data, without alerts. Not trade signals. Judge only after 100+ closed trades.",
+ "setups": {
+  "Volatility squeeze breakout": {
+   "timeframes": [
+    "H1"
+   ],
+   "htf_filter": true,
+   "rule": "Volatility contraction (BB inside Keltner) just released, candle closes outside the Bollinger Band.",
+   "stats": {
+    "signals": 0,
+    "open": 0,
+    "closed": 0,
+    "wins": 0,
+    "losses": 0,
+    "expired": 0,
+    "win_rate": null,
+    "win_rate_ci95": null,
+    "avg_win_r": null,
+    "avg_loss_r": null,
+    "profit_factor": null,
+    "expectancy_r": null,
+    "expectancy_ci95": null,
+    "p_value": null,
+    "avg_hold_minutes": null,
+    "total_r": 0,
+    "max_drawdown_r": 0.0,
+    "max_consecutive_losses": 0,
+    "reliable": false,
+    "sharpe_per_trade": null,
+    "sortino_per_trade": null,
+    "recovery_factor": null,
+    "verdict": "Insufficient data"
+   },
+   "robustness": {
+    "closed": 0,
+    "expectancy_block_ci95": null,
+    "q_value": null,
+    "verdict": "Insufficient data",
+    "verdict_reason": "0 closed trades - at least 30 are needed before judging anything",
+    "sharpe_per_trade": null,
+    "sortino_per_trade": null,
+    "recovery_factor": null,
+    "monte_carlo": null,
+    "by_year": {}
+   },
+   "target": 100,
+   "reference_r": 0.19,
+   "verdict": "too early to judge (0/100 closed)",
+   "promotion": {
+    "status": "FORWARD TESTING",
+    "explain": "Too early to judge - keep collecting trades.",
+    "closed": 0,
+    "expectancy_r": null,
+    "expectancy_block_ci95": null,
+    "recent_expectancy_r": null,
+    "gates": [
+     {
+      "gate": "Sample",
+      "ok": false,
+      "detail": "0 of 100 closed trades"
+     },
+     {
+      "gate": "Edge",
+      "ok": false,
+      "detail": "95% range not available yet"
+     },
+     {
+      "gate": "Costs",
+      "ok": false,
+      "detail": "with costs doubled: no trades"
+     },
+     {
+      "gate": "Stability",
+      "ok": false,
+      "detail": "needs 20+ trades"
+     },
+     {
+      "gate": "Regimes",
+      "ok": false,
+      "detail": "needs 30+ trades"
+     },
+     {
+      "gate": "Backtest",
+      "ok": false,
+      "detail": "backtest +0.19R"
+     }
+    ],
+    "gates_passed": 0,
+    "gates_total": 6,
+    "warnings": [],
+    "reference_r": 0.19,
+    "history": [
+     {
+      "time": "2026-12-19T01:05:50+00:00",
+      "status": "FORWARD TESTING",
+      "closed": 0
+     }
+    ]
+   }
+  },
+  "Six-vote BUY (no chasing)": {
+   "timeframes": [
+    "H1"
+   ],
+   "htf_filter": true,
+   "rule": "Research candidate: six-vote BUY at score >= 5, only within 1.5 ATR of EMA20 (no SELLs).",
+   "stats": {
+    "signals": 0,
+    "open": 0,
+    "closed": 0,
+    "wins": 0,
+    "losses": 0,
+    "expired": 0,
+    "win_rate": null,
+    "win_rate_ci95": null,
+    "avg_win_r": null,
+    "avg_loss_r": null,
+    "profit_factor": null,
+    "expectancy_r": null,
+    "expectancy_ci95": null,
+    "p_value": null,
+    "avg_hold_minutes": null,
+    "total_r": 0,
+    "max_drawdown_r": 0.0,
+    "max_consecutive_losses": 0,
+    "reliable": false,
+    "sharpe_per_trade": null,
+    "sortino_per_trade": null,
+    "recovery_factor": null,
+    "verdict": "Insufficient data"
+   },
+   "robustness": {
+    "closed": 0,
+    "expectancy_block_ci95": null,
+    "q_value": null,
+    "verdict": "Insufficient data",
+    "verdict_reason": "0 closed trades - at least 30 are needed before judging anything",
+    "sharpe_per_trade": null,
+    "sortino_per_trade": null,
+    "recovery_factor": null,
+    "monte_carlo": null,
+    "by_year": {}
+   },
+   "target": 100,
+   "reference_r": 0.26,
+   "verdict": "too early to judge (0/100 closed)",
+   "promotion": {
+    "status": "FORWARD TESTING",
+    "explain": "Too early to judge - keep collecting trades.",
+    "closed": 0,
+    "expectancy_r": null,
+    "expectancy_block_ci95": null,
+    "recent_expectancy_r": null,
+    "gates": [
+     {
+      "gate": "Sample",
+      "ok": false,
+      "detail": "0 of 100 closed trades"
+     },
+     {
+      "gate": "Edge",
+      "ok": false,
+      "detail": "95% range not available yet"
+     },
+     {
+      "gate": "Costs",
+      "ok": false,
+      "detail": "with costs doubled: no trades"
+     },
+     {
+      "gate": "Stability",
+      "ok": false,
+      "detail": "needs 20+ trades"
+     },
+     {
+      "gate": "Regimes",
+      "ok": false,
+      "detail": "needs 30+ trades"
+     },
+     {
+      "gate": "Backtest",
+      "ok": false,
+      "detail": "backtest +0.26R"
+     }
+    ],
+    "gates_passed": 0,
+    "gates_total": 6,
+    "warnings": [],
+    "reference_r": 0.26,
+    "history": [
+     {
+      "time": "2026-12-19T01:05:50+00:00",
+      "status": "FORWARD TESTING",
+      "closed": 0
+     }
+    ]
+   }
+  }
+ },
+ "backtest_reference": {
+  "Volatility squeeze breakout": "H1 with HTF filter, final test Aug 2025 - Dec 2026 (unseen): +0.19R per trade, win rate 44%, 95% range -0.09 to +0.48, 91 trades - not statistically proven",
+  "Six-vote BUY (no chasing)": "H1 2020-2026: +0.44R per trade, win rate 53%, 95% range +0.16 to +0.72, 92 trades; final test Aug 2025 - Dec 2026 +0.26R (17 trades). Chosen after comparing 34 results, so likely optimistic - not proven"
+ },
+ "trades": []
+}

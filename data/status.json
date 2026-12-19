@@ -1,0 +1,170 @@
+{
+ "updated_at": "2026-12-19T20:15:44+00:00",
+ "symbol": "XAU/USD",
+ "data_source": "twelvedata",
+ "primary_timeframe": "H1",
+ "mode": "signals-only",
+ "errors": [],
+ "timeframes": {},
+ "events": {
+  "blocking": null,
+  "warning": null,
+  "upcoming": [
+   {
+    "time": "2026-12-23T13:30:00+00:00",
+    "name": "PCE inflation / personal income (BEA)",
+    "impact": "high",
+    "source": "events.yaml",
+    "category": "PCE"
+   }
+  ],
+  "sources": [
+   "FOMC: 56 meetings from federalreserve.gov",
+   "BLS calendar blocked/unavailable (HTTP Error 403: Forbidden); add CPI/NFP dates to events.yaml"
+  ],
+  "window": {
+   "before": 30,
+   "after": 30
+  },
+  "coverage": [
+   {
+    "category": "FOMC",
+    "label": "Fed rate decision",
+    "last": "2027-11-17T19:00:00+00:00",
+    "source": "federalreserve.gov",
+    "days_left": 332,
+    "state": "ok",
+    "official": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+   },
+   {
+    "category": "CPI",
+    "label": "CPI inflation",
+    "last": "2027-12-10T13:30:00+00:00",
+    "source": "events.yaml",
+    "days_left": 355,
+    "state": "ok",
+    "official": "https://www.bls.gov/schedule/news_release/cpi.htm"
+   },
+   {
+    "category": "Jobs",
+    "label": "Jobs report (NFP)",
+    "last": "2027-12-03T13:30:00+00:00",
+    "source": "events.yaml",
+    "days_left": 348,
+    "state": "ok",
+    "official": "https://www.bls.gov/schedule/news_release/empsit.htm"
+   },
+   {
+    "category": "PPI",
+    "label": "PPI producer prices",
+    "last": "2027-12-15T13:30:00+00:00",
+    "source": "events.yaml",
+    "days_left": 360,
+    "state": "ok",
+    "official": "https://www.bls.gov/schedule/news_release/ppi.htm"
+   },
+   {
+    "category": "PCE",
+    "label": "PCE inflation",
+    "last": "2027-12-22T13:30:00+00:00",
+    "source": "events.yaml",
+    "days_left": 367,
+    "state": "ok",
+    "official": "https://www.bea.gov/news/schedule"
+   }
+  ]
+ },
+ "reminders": [
+  {
+   "name": "GitHub token used by cron-job.org (15-min timer)",
+   "date": "2027-12-06",
+   "note": "Make a new token on GitHub and paste it into the cron-job.org job",
+   "days_left": 352,
+   "state": "ok"
+  }
+ ],
+ "market": {
+  "state": "closed",
+  "message": "Market closed (weekend) \u2013 no data requests until it reopens"
+ },
+ "latest_signal": null,
+ "protection": {
+  "state": "NORMAL",
+  "reason": "Within all account limits",
+  "other": [],
+  "day_used_pct": 0.0,
+  "week_used_pct": 0.0,
+  "daily_limit_pct": 2.0,
+  "weekly_limit_pct": 5.0,
+  "streak": 0,
+  "streak_limit": 4,
+  "blocks_new_signals": false,
+  "since": "2026-12-19T01:05:50+00:00"
+ },
+ "diary": {
+  "day": {
+   "checked": 0,
+   "counts": {
+    "signal": 0,
+    "no_trade": 0,
+    "late": 0,
+    "htf": 0,
+    "filter": 0,
+    "near": 0,
+    "weak": 0
+   },
+   "most_missing": null,
+   "recent": [],
+   "headline": "No candles checked yet"
+  },
+  "week": {
+   "checked": 0,
+   "counts": {
+    "signal": 0,
+    "no_trade": 0,
+    "late": 0,
+    "htf": 0,
+    "filter": 0,
+    "near": 0,
+    "weak": 0
+   },
+   "most_missing": null,
+   "recent": [],
+   "headline": "No candles checked yet"
+  }
+ },
+ "settings": {
+  "timeframes": [
+   "H1"
+  ],
+  "min_score": 5,
+  "watch_score": 4,
+  "require_htf_agreement": true,
+  "risk_percent": 0.5,
+  "reward_risk": 2.0,
+  "sl_atr_multiplier": 1.5,
+  "sl_min_atr": 1.0,
+  "sl_max_atr": 3.0,
+  "assumed_spread": 0.25,
+  "slippage": 0.1,
+  "commission_per_lot": 0.0,
+  "leverage": 100,
+  "max_margin_fraction": 0.5,
+  "daily_max_loss_percent": 2.0,
+  "weekly_max_loss_percent": 5.0,
+  "max_signals_per_day": 6,
+  "max_consecutive_losses": 4,
+  "signal_expiry_candles": 48,
+  "max_signal_delay_minutes": 20,
+  "event_block_before_minutes": 30,
+  "event_block_after_minutes": 30,
+  "eval_timeframe": "M5",
+  "max_price_discrepancy": 1.0,
+  "max_spread_fraction_of_sl": 0.25,
+  "max_entry_chase_r": 0.3
+ },
+ "telegram": true,
+ "version": "2026.12.11+9a2ec89",
+ "last_success_at": "2026-12-19T20:15:44+00:00",
+ "account_details_public": false
+}
