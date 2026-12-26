@@ -1,0 +1,81 @@
+[
+ {
+  "id": 1,
+  "created_at": "2026-12-21T14:00:58+00:00",
+  "symbol": "XAU/USD",
+  "timeframe": "H1",
+  "candle_time": "2026-12-21T13:00:00+00:00",
+  "direction": "SELL",
+  "score": 5,
+  "grade": "strong",
+  "trend": "bearish",
+  "htf_trend": "bearish",
+  "regime": "range",
+  "session": "London/NY overlap",
+  "price": 3628.37154,
+  "entry": 3628.37,
+  "sl": 3666.17,
+  "tp": 3552.78,
+  "sl_basis": "structure",
+  "reward_risk": 2.0,
+  "net_reward_risk": 1.99,
+  "spread": 0.25,
+  "slippage": 0.1,
+  "commission_per_lot": 0.0,
+  "loss_per_lot": 3799.85,
+  "risk_status": "NO_TRADE_RISK_LIMIT",
+  "entry_time": "2026-12-21T14:00:58+00:00",
+  "expires_at": "2026-12-23T14:00:58+00:00",
+  "outcome": "EXPIRED",
+  "outcome_time": "2026-12-23T14:05:00+00:00",
+  "exit_price": 3578.53162,
+  "exit_kind": "market",
+  "r_multiple": 1.306,
+  "invalidated_at": null,
+  "invalidated_reason": null,
+  "indicators": {
+   "ema20": 3650.9907,
+   "ema50": 3660.8187,
+   "ema200": 3685.742,
+   "rsi": 36.2528,
+   "macd": -7.287,
+   "macd_signal": -4.9328,
+   "macd_hist": -2.3542,
+   "atr": 13.3876,
+   "adx": 12.7565,
+   "bb_width": 1.3795,
+   "vol_ratio": null
+  },
+  "reasons": [
+   "Trend: price < EMA20 < EMA50 < EMA200",
+   "Higher timeframe (H4) bearish",
+   "Momentum: MACD falling below signal, RSI 36",
+   "Structure: change of character",
+   "Location: rejection at resistance (3644.86)"
+  ],
+  "patterns": [
+   {
+    "name": "Outside bar",
+    "direction": "neutral"
+   }
+  ],
+  "chart_patterns": [],
+  "structure": {
+   "trend": "sideways",
+   "bos": "bearish",
+   "choch": "bearish",
+   "support": null,
+   "resistance": 3644.855035,
+   "breakout": null,
+   "retest": null,
+   "bounce": "bearish",
+   "sweep": null
+  },
+  "invalidation": [
+   "Stop loss 3666.17 is hit",
+   "Close above 3663.24 (structure)",
+   "H4 trend turns bullish",
+   "An opposite signal appears on this timeframe"
+  ]
+ }
+]
