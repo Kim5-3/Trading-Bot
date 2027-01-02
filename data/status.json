@@ -1,0 +1,306 @@
+{
+ "updated_at": "2027-01-02T16:15:38+00:00",
+ "symbol": "XAU/USD",
+ "data_source": "twelvedata",
+ "primary_timeframe": "H1",
+ "mode": "signals-only",
+ "errors": [],
+ "timeframes": {},
+ "events": {
+  "blocking": null,
+  "warning": null,
+  "upcoming": [
+   {
+    "time": "2027-01-08T13:30:00+00:00",
+    "name": "Nonfarm Payrolls / jobs report (BLS)",
+    "impact": "high",
+    "source": "events.yaml",
+    "category": "Jobs"
+   }
+  ],
+  "sources": [
+   "FOMC: 56 meetings from federalreserve.gov",
+   "BLS calendar blocked/unavailable (HTTP Error 403: Forbidden); add CPI/NFP dates to events.yaml"
+  ],
+  "window": {
+   "before": 30,
+   "after": 30
+  },
+  "coverage": [
+   {
+    "category": "FOMC",
+    "label": "Fed rate decision",
+    "last": "2027-11-17T19:00:00+00:00",
+    "source": "federalreserve.gov",
+    "days_left": 319,
+    "state": "ok",
+    "official": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+   },
+   {
+    "category": "CPI",
+    "label": "CPI inflation",
+    "last": "2027-12-10T13:30:00+00:00",
+    "source": "events.yaml",
+    "days_left": 341,
+    "state": "ok",
+    "official": "https://www.bls.gov/schedule/news_release/cpi.htm"
+   },
+   {
+    "category": "Jobs",
+    "label": "Jobs report (NFP)",
+    "last": "2027-12-03T13:30:00+00:00",
+    "source": "events.yaml",
+    "days_left": 334,
+    "state": "ok",
+    "official": "https://www.bls.gov/schedule/news_release/empsit.htm"
+   },
+   {
+    "category": "PPI",
+    "label": "PPI producer prices",
+    "last": "2027-12-15T13:30:00+00:00",
+    "source": "events.yaml",
+    "days_left": 346,
+    "state": "ok",
+    "official": "https://www.bls.gov/schedule/news_release/ppi.htm"
+   },
+   {
+    "category": "PCE",
+    "label": "PCE inflation",
+    "last": "2027-12-22T13:30:00+00:00",
+    "source": "events.yaml",
+    "days_left": 353,
+    "state": "ok",
+    "official": "https://www.bea.gov/news/schedule"
+   }
+  ]
+ },
+ "reminders": [
+  {
+   "name": "GitHub token used by cron-job.org (15-min timer)",
+   "date": "2027-12-06",
+   "note": "Make a new token on GitHub and paste it into the cron-job.org job",
+   "days_left": 338,
+   "state": "ok"
+  }
+ ],
+ "market": {
+  "state": "closed",
+  "message": "Market closed (weekend) \u2013 no data requests until it reopens"
+ },
+ "latest_signal": {
+  "id": 3,
+  "created_at": "2026-12-30T17:01:01+00:00",
+  "symbol": "XAU/USD",
+  "timeframe": "H1",
+  "candle_time": "2026-12-30T16:00:00+00:00",
+  "direction": "SELL",
+  "score": 5,
+  "grade": "strong",
+  "trend": "bearish",
+  "htf_trend": "bearish",
+  "regime": "trend_down",
+  "session": "New York",
+  "price": 3522.94677,
+  "entry": 3522.95,
+  "sl": 3560.35,
+  "tp": 3448.14,
+  "sl_basis": "structure",
+  "reward_risk": 2.0,
+  "net_reward_risk": 1.99,
+  "spread": 0.25,
+  "slippage": 0.1,
+  "commission_per_lot": 0.0,
+  "loss_per_lot": 3760.32,
+  "risk_status": "NO_TRADE_RISK_LIMIT",
+  "entry_time": "2026-12-30T17:01:01+00:00",
+  "expires_at": "2027-01-01T17:01:01+00:00",
+  "outcome": "LOSS",
+  "outcome_time": "2026-12-31T02:50:00+00:00",
+  "exit_price": 3560.35,
+  "exit_kind": "sl",
+  "r_multiple": -1.0,
+  "invalidated_at": null,
+  "invalidated_reason": null,
+  "indicators": {
+   "ema20": 3548.2826,
+   "ema50": 3567.8412,
+   "ema200": 3611.7403,
+   "rsi": 35.2701,
+   "macd": -10.2984,
+   "macd_signal": -9.8136,
+   "macd_hist": -0.4848,
+   "atr": 13.1319,
+   "adx": 33.781,
+   "bb_width": 1.3192,
+   "vol_ratio": null
+  },
+  "reasons": [
+   "Trend: price < EMA20 < EMA50 < EMA200",
+   "Higher timeframe (H4) bearish",
+   "Momentum: MACD falling below signal, RSI 35",
+   "Structure: break of structure",
+   "Location: breakout through strong level, retest of broken level held"
+  ],
+  "patterns": [],
+  "chart_patterns": [
+   {
+    "name": "Falling wedge",
+    "direction": "bullish",
+    "status": "confirmed",
+    "level": 3548.58,
+    "invalidation": 3512.45
+   }
+  ],
+  "structure": {
+   "trend": "sideways",
+   "bos": "bearish",
+   "choch": null,
+   "support": null,
+   "resistance": 3535.2399649999998,
+   "breakout": "bearish",
+   "retest": "bearish",
+   "bounce": null,
+   "sweep": null
+  },
+  "invalidation": [
+   "Stop loss 3560.35 is hit",
+   "Close above 3557.47 (structure)",
+   "H4 trend turns bullish",
+   "An opposite signal appears on this timeframe"
+  ]
+ },
+ "protection": {
+  "state": "MARGIN WARNING",
+  "reason": "The smallest lot (0.01) needs more margin than 50% of the balance in config.yaml \u2013 follow signals on demo only",
+  "other": [],
+  "day_used_pct": 0.0,
+  "week_used_pct": 0.0,
+  "daily_limit_pct": 2.0,
+  "weekly_limit_pct": 5.0,
+  "streak": 0,
+  "streak_limit": 4,
+  "blocks_new_signals": false,
+  "since": "2026-12-20T23:15:40+00:00"
+ },
+ "diary": {
+  "day": {
+   "checked": 4,
+   "counts": {
+    "signal": 0,
+    "no_trade": 0,
+    "late": 0,
+    "htf": 0,
+    "filter": 0,
+    "near": 0,
+    "weak": 4
+   },
+   "most_missing": null,
+   "recent": [],
+   "headline": "No signal: 0 of 4 candles had 5+ votes"
+  },
+  "week": {
+   "checked": 118,
+   "counts": {
+    "signal": 0,
+    "no_trade": 3,
+    "late": 0,
+    "htf": 0,
+    "filter": 0,
+    "near": 10,
+    "weak": 105
+   },
+   "most_missing": "Momentum (MACD + RSI)",
+   "recent": [
+    {
+     "timeframe": "H1",
+     "candle_time": "2026-12-31T10:00:00+00:00",
+     "direction": "SELL",
+     "score": 4,
+     "kind": "near",
+     "reason": null,
+     "missing": "Momentum (MACD + RSI), Structure (BOS/CHoCH/chart pattern)"
+    },
+    {
+     "timeframe": "H1",
+     "candle_time": "2026-12-30T23:00:00+00:00",
+     "direction": "SELL",
+     "score": 4,
+     "kind": "near",
+     "reason": null,
+     "missing": "Momentum (MACD + RSI), Structure (BOS/CHoCH/chart pattern)"
+    },
+    {
+     "timeframe": "H1",
+     "candle_time": "2026-12-30T20:00:00+00:00",
+     "direction": "SELL",
+     "score": 4,
+     "kind": "near",
+     "reason": null,
+     "missing": "Momentum (MACD + RSI), Location (breakout/retest/bounce/sweep)"
+    },
+    {
+     "timeframe": "H1",
+     "candle_time": "2026-12-30T19:00:00+00:00",
+     "direction": "SELL",
+     "score": 6,
+     "kind": "no_trade",
+     "reason": "NO TRADE \u2013 RISK LIMIT EXCEEDED",
+     "missing": null
+    },
+    {
+     "timeframe": "H1",
+     "candle_time": "2026-12-30T17:00:00+00:00",
+     "direction": "SELL",
+     "score": 4,
+     "kind": "near",
+     "reason": null,
+     "missing": "Location (breakout/retest/bounce/sweep), Trigger candle"
+    },
+    {
+     "timeframe": "H1",
+     "candle_time": "2026-12-30T16:00:00+00:00",
+     "direction": "SELL",
+     "score": 5,
+     "kind": "no_trade",
+     "reason": "NO TRADE \u2013 RISK LIMIT EXCEEDED",
+     "missing": null
+    }
+   ],
+   "headline": "No signal: 3 of 118 candles had 5+ votes \u2013 10 close calls (4/6), 3 blocked by a rule (NO TRADE). Most often missing: Momentum (MACD + RSI)"
+  }
+ },
+ "settings": {
+  "timeframes": [
+   "H1"
+  ],
+  "min_score": 5,
+  "watch_score": 4,
+  "require_htf_agreement": true,
+  "risk_percent": 0.5,
+  "reward_risk": 2.0,
+  "sl_atr_multiplier": 1.5,
+  "sl_min_atr": 1.0,
+  "sl_max_atr": 3.0,
+  "assumed_spread": 0.25,
+  "slippage": 0.1,
+  "commission_per_lot": 0.0,
+  "leverage": 100,
+  "max_margin_fraction": 0.5,
+  "daily_max_loss_percent": 2.0,
+  "weekly_max_loss_percent": 5.0,
+  "max_signals_per_day": 6,
+  "max_consecutive_losses": 4,
+  "signal_expiry_candles": 48,
+  "max_signal_delay_minutes": 20,
+  "event_block_before_minutes": 30,
+  "event_block_after_minutes": 30,
+  "eval_timeframe": "M5",
+  "max_price_discrepancy": 1.0,
+  "max_spread_fraction_of_sl": 0.25,
+  "max_entry_chase_r": 0.3
+ },
+ "telegram": true,
+ "version": "2026.12.11+9a2ec89",
+ "last_success_at": "2027-01-02T16:15:38+00:00",
+ "account_details_public": false
+}

@@ -1,0 +1,1264 @@
+{
+ "timeframe": "M15",
+ "period": [
+  "2023-05-22T10:15:00+00:00",
+  "2027-01-01T10:45:00+00:00"
+ ],
+ "split": {
+  "train": [
+   "2023-05-22T10:15:00+00:00",
+   "2025-08-07T13:30:00+00:00"
+  ],
+  "validation": [
+   "2025-08-07T13:30:00+00:00",
+   "2026-04-21T12:15:00+00:00"
+  ],
+  "test": [
+   "2026-04-21T12:15:00+00:00",
+   "2027-01-02T10:45:00+00:00"
+  ]
+ },
+ "names": {
+  "trend": "EMA trend",
+  "higher_tf": "Higher timeframe",
+  "momentum": "Momentum (MACD + RSI)",
+  "structure": "Structure (BOS/CHoCH/chart pattern)",
+  "location": "Location (breakout/retest/bounce/sweep)",
+  "trigger": "Trigger candle"
+ },
+ "overlap_all_candles": {
+  "rows": 107643,
+  "frequency": {
+   "trend": 0.399,
+   "higher_tf": 0.539,
+   "momentum": 0.251,
+   "structure": 0.241,
+   "location": 0.185,
+   "trigger": 0.185
+  },
+  "correlation": {
+   "trend": {
+    "trend": 1.0,
+    "higher_tf": 0.26,
+    "momentum": -0.077,
+    "structure": -0.008,
+    "location": -0.121,
+    "trigger": -0.204
+   },
+   "higher_tf": {
+    "trend": 0.26,
+    "higher_tf": 1.0,
+    "momentum": -0.206,
+    "structure": -0.17,
+    "location": -0.192,
+    "trigger": -0.219
+   },
+   "momentum": {
+    "trend": -0.077,
+    "higher_tf": -0.206,
+    "momentum": 1.0,
+    "structure": 0.296,
+    "location": 0.102,
+    "trigger": -0.14
+   },
+   "structure": {
+    "trend": -0.008,
+    "higher_tf": -0.17,
+    "momentum": 0.296,
+    "structure": 1.0,
+    "location": 0.052,
+    "trigger": -0.154
+   },
+   "location": {
+    "trend": -0.121,
+    "higher_tf": -0.192,
+    "momentum": 0.102,
+    "structure": 0.052,
+    "location": 1.0,
+    "trigger": 0.033
+   },
+   "trigger": {
+    "trend": -0.204,
+    "higher_tf": -0.219,
+    "momentum": -0.14,
+    "structure": -0.154,
+    "location": 0.033,
+    "trigger": 1.0
+   }
+  },
+  "p_b_given_a": {
+   "trend": {
+    "higher_tf": 0.698,
+    "momentum": 0.21,
+    "structure": 0.237,
+    "location": 0.128,
+    "trigger": 0.088
+   },
+   "higher_tf": {
+    "trend": 0.517,
+    "momentum": 0.169,
+    "structure": 0.174,
+    "location": 0.116,
+    "trigger": 0.106
+   },
+   "momentum": {
+    "trend": 0.334,
+    "higher_tf": 0.362,
+    "structure": 0.46,
+    "location": 0.254,
+    "trigger": 0.091
+   },
+   "structure": {
+    "trend": 0.392,
+    "higher_tf": 0.389,
+    "momentum": 0.479,
+    "location": 0.221,
+    "trigger": 0.079
+   },
+   "location": {
+    "trend": 0.275,
+    "higher_tf": 0.338,
+    "momentum": 0.344,
+    "structure": 0.288,
+    "trigger": 0.212
+   },
+   "trigger": {
+    "trend": 0.19,
+    "higher_tf": 0.31,
+    "momentum": 0.124,
+    "structure": 0.103,
+    "location": 0.212
+   }
+  },
+  "strongest_pairs": [
+   {
+    "a": "momentum",
+    "b": "structure",
+    "phi": 0.296
+   },
+   {
+    "a": "trend",
+    "b": "higher_tf",
+    "phi": 0.26
+   },
+   {
+    "a": "higher_tf",
+    "b": "trigger",
+    "phi": -0.219
+   },
+   {
+    "a": "higher_tf",
+    "b": "momentum",
+    "phi": -0.206
+   },
+   {
+    "a": "trend",
+    "b": "trigger",
+    "phi": -0.204
+   }
+  ],
+  "effective_independent_votes": 5.25
+ },
+ "overlap_setups_4plus": {
+  "rows": 7471,
+  "frequency": {
+   "trend": 0.745,
+   "higher_tf": 0.782,
+   "momentum": 0.704,
+   "structure": 0.723,
+   "location": 0.508,
+   "trigger": 0.342
+  },
+  "correlation": {
+   "trend": {
+    "trend": 1.0,
+    "higher_tf": 0.517,
+    "momentum": 0.32,
+    "structure": 0.268,
+    "location": 0.013,
+    "trigger": -0.321
+   },
+   "higher_tf": {
+    "trend": 0.517,
+    "higher_tf": 1.0,
+    "momentum": 0.277,
+    "structure": 0.209,
+    "location": -0.003,
+    "trigger": -0.365
+   },
+   "momentum": {
+    "trend": 0.32,
+    "higher_tf": 0.277,
+    "momentum": 1.0,
+    "structure": 0.4,
+    "location": 0.016,
+    "trigger": -0.387
+   },
+   "structure": {
+    "trend": 0.268,
+    "higher_tf": 0.209,
+    "momentum": 0.4,
+    "structure": 1.0,
+    "location": -0.045,
+    "trigger": -0.421
+   },
+   "location": {
+    "trend": 0.013,
+    "higher_tf": -0.003,
+    "momentum": 0.016,
+    "structure": -0.045,
+    "location": 1.0,
+    "trigger": -0.032
+   },
+   "trigger": {
+    "trend": -0.321,
+    "higher_tf": -0.365,
+    "momentum": -0.387,
+    "structure": -0.421,
+    "location": -0.032,
+    "trigger": 1.0
+   }
+  },
+  "p_b_given_a": {
+   "trend": {
+    "higher_tf": 0.907,
+    "momentum": 0.79,
+    "structure": 0.793,
+    "location": 0.512,
+    "trigger": 0.253
+   },
+   "higher_tf": {
+    "trend": 0.864,
+    "momentum": 0.771,
+    "structure": 0.773,
+    "location": 0.508,
+    "trigger": 0.25
+   },
+   "momentum": {
+    "trend": 0.836,
+    "higher_tf": 0.856,
+    "structure": 0.839,
+    "location": 0.513,
+    "trigger": 0.223
+   },
+   "structure": {
+    "trend": 0.818,
+    "higher_tf": 0.836,
+    "momentum": 0.817,
+    "location": 0.494,
+    "trigger": 0.218
+   },
+   "location": {
+    "trend": 0.751,
+    "higher_tf": 0.781,
+    "momentum": 0.711,
+    "structure": 0.704,
+    "trigger": 0.327
+   },
+   "trigger": {
+    "trend": 0.552,
+    "higher_tf": 0.573,
+    "momentum": 0.459,
+    "structure": 0.462,
+    "location": 0.486
+   }
+  },
+  "strongest_pairs": [
+   {
+    "a": "trend",
+    "b": "higher_tf",
+    "phi": 0.517
+   },
+   {
+    "a": "structure",
+    "b": "trigger",
+    "phi": -0.421
+   },
+   {
+    "a": "momentum",
+    "b": "structure",
+    "phi": 0.4
+   },
+   {
+    "a": "momentum",
+    "b": "trigger",
+    "phi": -0.387
+   },
+   {
+    "a": "higher_tf",
+    "b": "trigger",
+    "phi": -0.365
+   }
+  ],
+  "effective_independent_votes": 4.2
+ },
+ "rule": "a vote is redundant only if removing it (>= 4 of the other 5) gives higher expectancy than the live rule on BOTH train and validation with >= 30 trades each; the final test is then checked once",
+ "drop_one": {
+  "all six (>= 5 of 6, live rule)": {
+   "dropped": null,
+   "train": {
+    "signals": 495,
+    "open": 0,
+    "closed": 495,
+    "wins": 172,
+    "losses": 323,
+    "expired": 38,
+    "win_rate": 34.7,
+    "win_rate_ci95": [
+     30.7,
+     39.0
+    ],
+    "avg_win_r": 1.64,
+    "avg_loss_r": -0.99,
+    "profit_factor": 0.88,
+    "expectancy_r": -0.074,
+    "expectancy_ci95": [
+     -0.188,
+     0.04
+    ],
+    "p_value": 0.8995,
+    "avg_hold_minutes": 234.3,
+    "total_r": -36.75,
+    "max_drawdown_r": 54.8,
+    "max_consecutive_losses": 11,
+    "pnl": 20.68,
+    "reliable": true,
+    "sharpe_per_trade": -0.057,
+    "sortino_per_trade": -0.092,
+    "recovery_factor": -0.67,
+    "verdict": "Inconclusive"
+   },
+   "validation": {
+    "signals": 174,
+    "open": 0,
+    "closed": 174,
+    "wins": 55,
+    "losses": 119,
+    "expired": 7,
+    "win_rate": 31.6,
+    "win_rate_ci95": [
+     25.2,
+     38.9
+    ],
+    "avg_win_r": 1.85,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.87,
+    "expectancy_r": -0.087,
+    "expectancy_ci95": [
+     -0.285,
+     0.112
+    ],
+    "p_value": 0.8041,
+    "avg_hold_minutes": 235.7,
+    "total_r": -15.06,
+    "max_drawdown_r": 34.96,
+    "max_consecutive_losses": 15,
+    "pnl": -141.59,
+    "reliable": true,
+    "sharpe_per_trade": -0.065,
+    "sortino_per_trade": -0.106,
+    "recovery_factor": -0.43,
+    "verdict": "Inconclusive"
+   },
+   "test": {
+    "signals": 178,
+    "open": 0,
+    "closed": 178,
+    "wins": 63,
+    "losses": 115,
+    "expired": 13,
+    "win_rate": 35.4,
+    "win_rate_ci95": [
+     28.7,
+     42.7
+    ],
+    "avg_win_r": 1.81,
+    "avg_loss_r": -0.97,
+    "profit_factor": 1.02,
+    "expectancy_r": 0.015,
+    "expectancy_ci95": [
+     -0.185,
+     0.215
+    ],
+    "p_value": 0.4405,
+    "avg_hold_minutes": 195.8,
+    "total_r": 2.72,
+    "max_drawdown_r": 20.67,
+    "max_consecutive_losses": 9,
+    "pnl": 195.37,
+    "reliable": true,
+    "sharpe_per_trade": 0.011,
+    "sortino_per_trade": 0.019,
+    "recovery_factor": 0.13,
+    "verdict": "Inconclusive"
+   },
+   "all": {
+    "signals": 847,
+    "open": 0,
+    "closed": 847,
+    "wins": 290,
+    "losses": 557,
+    "expired": 58,
+    "win_rate": 34.2,
+    "win_rate_ci95": [
+     31.1,
+     37.5
+    ],
+    "avg_win_r": 1.72,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.91,
+    "expectancy_r": -0.058,
+    "expectancy_ci95": [
+     -0.146,
+     0.031
+    ],
+    "p_value": 0.9004,
+    "avg_hold_minutes": 226.5,
+    "total_r": -49.09,
+    "max_drawdown_r": 55.3,
+    "max_consecutive_losses": 15,
+    "pnl": 74.46,
+    "reliable": true,
+    "sharpe_per_trade": -0.044,
+    "sortino_per_trade": -0.072,
+    "recovery_factor": -0.89,
+    "verdict": "Inconclusive"
+   },
+   "q_value": 0.9949
+  },
+  "without EMA trend (>= 4 of 5)": {
+   "dropped": "trend",
+   "train": {
+    "signals": 726,
+    "open": 0,
+    "closed": 726,
+    "wins": 250,
+    "losses": 476,
+    "expired": 50,
+    "win_rate": 34.4,
+    "win_rate_ci95": [
+     31.1,
+     38.0
+    ],
+    "avg_win_r": 1.64,
+    "avg_loss_r": -0.99,
+    "profit_factor": 0.87,
+    "expectancy_r": -0.082,
+    "expectancy_ci95": [
+     -0.176,
+     0.011
+    ],
+    "p_value": 0.9578,
+    "avg_hold_minutes": 205.6,
+    "total_r": -59.82,
+    "max_drawdown_r": 69.04,
+    "max_consecutive_losses": 10,
+    "pnl": -63.75,
+    "reliable": true,
+    "sharpe_per_trade": -0.064,
+    "sortino_per_trade": -0.102,
+    "recovery_factor": -0.87,
+    "verdict": "Inconclusive"
+   },
+   "validation": {
+    "signals": 266,
+    "open": 0,
+    "closed": 266,
+    "wins": 86,
+    "losses": 180,
+    "expired": 9,
+    "win_rate": 32.3,
+    "win_rate_ci95": [
+     27.0,
+     38.2
+    ],
+    "avg_win_r": 1.84,
+    "avg_loss_r": -0.99,
+    "profit_factor": 0.89,
+    "expectancy_r": -0.073,
+    "expectancy_ci95": [
+     -0.234,
+     0.088
+    ],
+    "p_value": 0.8131,
+    "avg_hold_minutes": 199.9,
+    "total_r": -19.44,
+    "max_drawdown_r": 51.09,
+    "max_consecutive_losses": 15,
+    "pnl": -291.92,
+    "reliable": true,
+    "sharpe_per_trade": -0.055,
+    "sortino_per_trade": -0.089,
+    "recovery_factor": -0.38,
+    "verdict": "Inconclusive"
+   },
+   "test": {
+    "signals": 277,
+    "open": 0,
+    "closed": 277,
+    "wins": 90,
+    "losses": 187,
+    "expired": 18,
+    "win_rate": 32.5,
+    "win_rate_ci95": [
+     27.2,
+     38.2
+    ],
+    "avg_win_r": 1.8,
+    "avg_loss_r": -0.97,
+    "profit_factor": 0.89,
+    "expectancy_r": -0.073,
+    "expectancy_ci95": [
+     -0.229,
+     0.083
+    ],
+    "p_value": 0.8196,
+    "avg_hold_minutes": 203.4,
+    "total_r": -20.19,
+    "max_drawdown_r": 34.61,
+    "max_consecutive_losses": 11,
+    "pnl": 53.16,
+    "reliable": true,
+    "sharpe_per_trade": -0.055,
+    "sortino_per_trade": -0.09,
+    "recovery_factor": -0.58,
+    "verdict": "Inconclusive"
+   },
+   "all": {
+    "signals": 1269,
+    "open": 0,
+    "closed": 1269,
+    "wins": 426,
+    "losses": 843,
+    "expired": 77,
+    "win_rate": 33.6,
+    "win_rate_ci95": [
+     31.0,
+     36.2
+    ],
+    "avg_win_r": 1.71,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.88,
+    "expectancy_r": -0.078,
+    "expectancy_ci95": [
+     -0.15,
+     -0.007
+    ],
+    "p_value": 0.9837,
+    "avg_hold_minutes": 203.9,
+    "total_r": -99.44,
+    "max_drawdown_r": 104.01,
+    "max_consecutive_losses": 15,
+    "pnl": -302.51,
+    "reliable": true,
+    "sharpe_per_trade": -0.06,
+    "sortino_per_trade": -0.097,
+    "recovery_factor": -0.96,
+    "verdict": "Negative expectancy"
+   },
+   "q_value": 0.9949
+  },
+  "without Higher timeframe (>= 4 of 5)": {
+   "dropped": "higher_tf",
+   "train": {
+    "signals": 710,
+    "open": 0,
+    "closed": 710,
+    "wins": 248,
+    "losses": 462,
+    "expired": 59,
+    "win_rate": 34.9,
+    "win_rate_ci95": [
+     31.5,
+     38.5
+    ],
+    "avg_win_r": 1.64,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.9,
+    "expectancy_r": -0.063,
+    "expectancy_ci95": [
+     -0.158,
+     0.032
+    ],
+    "p_value": 0.9042,
+    "avg_hold_minutes": 239.1,
+    "total_r": -44.88,
+    "max_drawdown_r": 65.77,
+    "max_consecutive_losses": 16,
+    "pnl": 95.25,
+    "reliable": true,
+    "sharpe_per_trade": -0.049,
+    "sortino_per_trade": -0.079,
+    "recovery_factor": -0.68,
+    "verdict": "Inconclusive"
+   },
+   "validation": {
+    "signals": 234,
+    "open": 0,
+    "closed": 234,
+    "wins": 76,
+    "losses": 158,
+    "expired": 11,
+    "win_rate": 32.5,
+    "win_rate_ci95": [
+     26.8,
+     38.7
+    ],
+    "avg_win_r": 1.84,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.9,
+    "expectancy_r": -0.064,
+    "expectancy_ci95": [
+     -0.236,
+     0.107
+    ],
+    "p_value": 0.7685,
+    "avg_hold_minutes": 227.7,
+    "total_r": -15.04,
+    "max_drawdown_r": 29.2,
+    "max_consecutive_losses": 11,
+    "pnl": -44.6,
+    "reliable": true,
+    "sharpe_per_trade": -0.048,
+    "sortino_per_trade": -0.079,
+    "recovery_factor": -0.51,
+    "verdict": "Inconclusive"
+   },
+   "test": {
+    "signals": 258,
+    "open": 0,
+    "closed": 258,
+    "wins": 90,
+    "losses": 168,
+    "expired": 17,
+    "win_rate": 34.9,
+    "win_rate_ci95": [
+     29.3,
+     40.9
+    ],
+    "avg_win_r": 1.81,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.99,
+    "expectancy_r": -0.005,
+    "expectancy_ci95": [
+     -0.171,
+     0.16
+    ],
+    "p_value": 0.5252,
+    "avg_hold_minutes": 200.4,
+    "total_r": -1.38,
+    "max_drawdown_r": 25.86,
+    "max_consecutive_losses": 9,
+    "pnl": 264.87,
+    "reliable": true,
+    "sharpe_per_trade": -0.004,
+    "sortino_per_trade": -0.007,
+    "recovery_factor": -0.05,
+    "verdict": "Inconclusive"
+   },
+   "all": {
+    "signals": 1202,
+    "open": 0,
+    "closed": 1202,
+    "wins": 414,
+    "losses": 788,
+    "expired": 87,
+    "win_rate": 34.4,
+    "win_rate_ci95": [
+     31.8,
+     37.2
+    ],
+    "avg_win_r": 1.71,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.92,
+    "expectancy_r": -0.051,
+    "expectancy_ci95": [
+     -0.125,
+     0.023
+    ],
+    "p_value": 0.9109,
+    "avg_hold_minutes": 228.6,
+    "total_r": -61.29,
+    "max_drawdown_r": 66.15,
+    "max_consecutive_losses": 16,
+    "pnl": 315.52,
+    "reliable": true,
+    "sharpe_per_trade": -0.039,
+    "sortino_per_trade": -0.064,
+    "recovery_factor": -0.93,
+    "verdict": "Inconclusive"
+   },
+   "q_value": 0.9949,
+   "test_robustness": {
+    "closed": 258,
+    "expectancy_block_ci95": [
+     -0.161,
+     0.146
+    ],
+    "q_value": null,
+    "verdict": "Inconclusive",
+    "verdict_reason": "the 95% range includes zero - could be luck either way",
+    "sharpe_per_trade": -0.004,
+    "sortino_per_trade": -0.007,
+    "recovery_factor": -0.05,
+    "monte_carlo": {
+     "trades": 258,
+     "runs": 2000,
+     "max_drawdown_r": {
+      "median": 24.63,
+      "p95": 48.59
+     },
+     "losing_streak": {
+      "median": 11,
+      "p95": 17
+     },
+     "total_r": {
+      "p5": -36.84,
+      "median": -2.7,
+      "p95": 36.14
+     },
+     "chance_negative_pct": 54.4
+    },
+    "by_year": {
+     "2026": {
+      "closed": 258,
+      "total_r": -1.38,
+      "expectancy_r": -0.005,
+      "win_rate": 34.9
+     }
+    }
+   }
+  },
+  "without Momentum (MACD + RSI) (>= 4 of 5)": {
+   "dropped": "momentum",
+   "train": {
+    "signals": 756,
+    "open": 0,
+    "closed": 756,
+    "wins": 251,
+    "losses": 505,
+    "expired": 55,
+    "win_rate": 33.2,
+    "win_rate_ci95": [
+     29.9,
+     36.6
+    ],
+    "avg_win_r": 1.67,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.85,
+    "expectancy_r": -0.099,
+    "expectancy_ci95": [
+     -0.19,
+     -0.008
+    ],
+    "p_value": 0.9834,
+    "avg_hold_minutes": 235.2,
+    "total_r": -74.98,
+    "max_drawdown_r": 76.29,
+    "max_consecutive_losses": 12,
+    "pnl": -167.57,
+    "reliable": true,
+    "sharpe_per_trade": -0.077,
+    "sortino_per_trade": -0.123,
+    "recovery_factor": -0.98,
+    "verdict": "Negative expectancy"
+   },
+   "validation": {
+    "signals": 274,
+    "open": 0,
+    "closed": 274,
+    "wins": 94,
+    "losses": 180,
+    "expired": 11,
+    "win_rate": 34.3,
+    "win_rate_ci95": [
+     28.9,
+     40.1
+    ],
+    "avg_win_r": 1.85,
+    "avg_loss_r": -1.0,
+    "profit_factor": 0.96,
+    "expectancy_r": -0.025,
+    "expectancy_ci95": [
+     -0.188,
+     0.139
+    ],
+    "p_value": 0.6162,
+    "avg_hold_minutes": 203.4,
+    "total_r": -6.74,
+    "max_drawdown_r": 32.14,
+    "max_consecutive_losses": 11,
+    "pnl": -48.98,
+    "reliable": true,
+    "sharpe_per_trade": -0.018,
+    "sortino_per_trade": -0.03,
+    "recovery_factor": -0.21,
+    "verdict": "Inconclusive"
+   },
+   "test": {
+    "signals": 264,
+    "open": 0,
+    "closed": 264,
+    "wins": 94,
+    "losses": 170,
+    "expired": 16,
+    "win_rate": 35.6,
+    "win_rate_ci95": [
+     30.1,
+     41.6
+    ],
+    "avg_win_r": 1.85,
+    "avg_loss_r": -0.97,
+    "profit_factor": 1.05,
+    "expectancy_r": 0.033,
+    "expectancy_ci95": [
+     -0.133,
+     0.198
+    ],
+    "p_value": 0.3498,
+    "avg_hold_minutes": 199.6,
+    "total_r": 8.6,
+    "max_drawdown_r": 17.6,
+    "max_consecutive_losses": 11,
+    "pnl": 330.59,
+    "reliable": true,
+    "sharpe_per_trade": 0.024,
+    "sortino_per_trade": 0.041,
+    "recovery_factor": 0.49,
+    "verdict": "Inconclusive"
+   },
+   "all": {
+    "signals": 1294,
+    "open": 0,
+    "closed": 1294,
+    "wins": 439,
+    "losses": 855,
+    "expired": 82,
+    "win_rate": 33.9,
+    "win_rate_ci95": [
+     31.4,
+     36.5
+    ],
+    "avg_win_r": 1.75,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.91,
+    "expectancy_r": -0.057,
+    "expectancy_ci95": [
+     -0.128,
+     0.015
+    ],
+    "p_value": 0.9381,
+    "avg_hold_minutes": 221.2,
+    "total_r": -73.12,
+    "max_drawdown_r": 85.38,
+    "max_consecutive_losses": 20,
+    "pnl": 114.04,
+    "reliable": true,
+    "sharpe_per_trade": -0.043,
+    "sortino_per_trade": -0.07,
+    "recovery_factor": -0.86,
+    "verdict": "Inconclusive"
+   },
+   "q_value": 0.9949
+  },
+  "without Structure (BOS/CHoCH/chart pattern) (>= 4 of 5)": {
+   "dropped": "structure",
+   "train": {
+    "signals": 775,
+    "open": 0,
+    "closed": 775,
+    "wins": 250,
+    "losses": 525,
+    "expired": 56,
+    "win_rate": 32.3,
+    "win_rate_ci95": [
+     29.1,
+     35.6
+    ],
+    "avg_win_r": 1.64,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.79,
+    "expectancy_r": -0.138,
+    "expectancy_ci95": [
+     -0.227,
+     -0.049
+    ],
+    "p_value": 0.9988,
+    "avg_hold_minutes": 225.8,
+    "total_r": -106.99,
+    "max_drawdown_r": 107.66,
+    "max_consecutive_losses": 11,
+    "pnl": -192.75,
+    "reliable": true,
+    "sharpe_per_trade": -0.109,
+    "sortino_per_trade": -0.169,
+    "recovery_factor": -0.99,
+    "verdict": "Negative expectancy"
+   },
+   "validation": {
+    "signals": 267,
+    "open": 0,
+    "closed": 267,
+    "wins": 90,
+    "losses": 177,
+    "expired": 9,
+    "win_rate": 33.7,
+    "win_rate_ci95": [
+     28.3,
+     39.6
+    ],
+    "avg_win_r": 1.86,
+    "avg_loss_r": -1.01,
+    "profit_factor": 0.94,
+    "expectancy_r": -0.04,
+    "expectancy_ci95": [
+     -0.206,
+     0.125
+    ],
+    "p_value": 0.6841,
+    "avg_hold_minutes": 213.8,
+    "total_r": -10.79,
+    "max_drawdown_r": 32.27,
+    "max_consecutive_losses": 11,
+    "pnl": -100.43,
+    "reliable": true,
+    "sharpe_per_trade": -0.029,
+    "sortino_per_trade": -0.048,
+    "recovery_factor": -0.33,
+    "verdict": "Inconclusive"
+   },
+   "test": {
+    "signals": 275,
+    "open": 0,
+    "closed": 275,
+    "wins": 94,
+    "losses": 181,
+    "expired": 12,
+    "win_rate": 34.2,
+    "win_rate_ci95": [
+     28.8,
+     40.0
+    ],
+    "avg_win_r": 1.85,
+    "avg_loss_r": -0.99,
+    "profit_factor": 0.98,
+    "expectancy_r": -0.016,
+    "expectancy_ci95": [
+     -0.177,
+     0.145
+    ],
+    "p_value": 0.5766,
+    "avg_hold_minutes": 163.1,
+    "total_r": -4.37,
+    "max_drawdown_r": 38.12,
+    "max_consecutive_losses": 13,
+    "pnl": 255.62,
+    "reliable": true,
+    "sharpe_per_trade": -0.012,
+    "sortino_per_trade": -0.02,
+    "recovery_factor": -0.11,
+    "verdict": "Inconclusive"
+   },
+   "all": {
+    "signals": 1317,
+    "open": 0,
+    "closed": 1317,
+    "wins": 434,
+    "losses": 883,
+    "expired": 77,
+    "win_rate": 33.0,
+    "win_rate_ci95": [
+     30.5,
+     35.5
+    ],
+    "avg_win_r": 1.73,
+    "avg_loss_r": -0.99,
+    "profit_factor": 0.86,
+    "expectancy_r": -0.093,
+    "expectancy_ci95": [
+     -0.163,
+     -0.022
+    ],
+    "p_value": 0.9949,
+    "avg_hold_minutes": 210.3,
+    "total_r": -122.15,
+    "max_drawdown_r": 134.18,
+    "max_consecutive_losses": 13,
+    "pnl": -37.56,
+    "reliable": true,
+    "sharpe_per_trade": -0.071,
+    "sortino_per_trade": -0.113,
+    "recovery_factor": -0.91,
+    "verdict": "Negative expectancy"
+   },
+   "q_value": 0.9949
+  },
+  "without Location (breakout/retest/bounce/sweep) (>= 4 of 5)": {
+   "dropped": "location",
+   "train": {
+    "signals": 908,
+    "open": 0,
+    "closed": 908,
+    "wins": 302,
+    "losses": 606,
+    "expired": 75,
+    "win_rate": 33.3,
+    "win_rate_ci95": [
+     30.3,
+     36.4
+    ],
+    "avg_win_r": 1.66,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.85,
+    "expectancy_r": -0.099,
+    "expectancy_ci95": [
+     -0.182,
+     -0.016
+    ],
+    "p_value": 0.9901,
+    "avg_hold_minutes": 257.0,
+    "total_r": -89.81,
+    "max_drawdown_r": 100.51,
+    "max_consecutive_losses": 20,
+    "pnl": -240.58,
+    "reliable": true,
+    "sharpe_per_trade": -0.077,
+    "sortino_per_trade": -0.123,
+    "recovery_factor": -0.89,
+    "verdict": "Negative expectancy"
+   },
+   "validation": {
+    "signals": 302,
+    "open": 0,
+    "closed": 302,
+    "wins": 112,
+    "losses": 190,
+    "expired": 12,
+    "win_rate": 37.1,
+    "win_rate_ci95": [
+     31.8,
+     42.7
+    ],
+    "avg_win_r": 1.86,
+    "avg_loss_r": -1.0,
+    "profit_factor": 1.1,
+    "expectancy_r": 0.063,
+    "expectancy_ci95": [
+     -0.094,
+     0.221
+    ],
+    "p_value": 0.2156,
+    "avg_hold_minutes": 219.1,
+    "total_r": 19.13,
+    "max_drawdown_r": 15.9,
+    "max_consecutive_losses": 16,
+    "pnl": 198.36,
+    "reliable": true,
+    "sharpe_per_trade": 0.045,
+    "sortino_per_trade": 0.079,
+    "recovery_factor": 1.2,
+    "verdict": "Inconclusive"
+   },
+   "test": {
+    "signals": 294,
+    "open": 0,
+    "closed": 294,
+    "wins": 107,
+    "losses": 187,
+    "expired": 18,
+    "win_rate": 36.4,
+    "win_rate_ci95": [
+     31.1,
+     42.0
+    ],
+    "avg_win_r": 1.78,
+    "avg_loss_r": -0.98,
+    "profit_factor": 1.04,
+    "expectancy_r": 0.027,
+    "expectancy_ci95": [
+     -0.13,
+     0.183
+    ],
+    "p_value": 0.3696,
+    "avg_hold_minutes": 234.8,
+    "total_r": 7.8,
+    "max_drawdown_r": 31.78,
+    "max_consecutive_losses": 11,
+    "pnl": 171.91,
+    "reliable": true,
+    "sharpe_per_trade": 0.019,
+    "sortino_per_trade": 0.034,
+    "recovery_factor": 0.25,
+    "verdict": "Inconclusive"
+   },
+   "all": {
+    "signals": 1504,
+    "open": 0,
+    "closed": 1504,
+    "wins": 521,
+    "losses": 983,
+    "expired": 105,
+    "win_rate": 34.6,
+    "win_rate_ci95": [
+     32.3,
+     37.1
+    ],
+    "avg_win_r": 1.73,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.93,
+    "expectancy_r": -0.042,
+    "expectancy_ci95": [
+     -0.109,
+     0.025
+    ],
+    "p_value": 0.89,
+    "avg_hold_minutes": 245.1,
+    "total_r": -62.88,
+    "max_drawdown_r": 105.51,
+    "max_consecutive_losses": 20,
+    "pnl": 129.69,
+    "reliable": true,
+    "sharpe_per_trade": -0.032,
+    "sortino_per_trade": -0.052,
+    "recovery_factor": -0.6,
+    "verdict": "Inconclusive"
+   },
+   "q_value": 0.9949
+  },
+  "without Trigger candle (>= 4 of 5)": {
+   "dropped": "trigger",
+   "train": {
+    "signals": 1142,
+    "open": 0,
+    "closed": 1142,
+    "wins": 385,
+    "losses": 757,
+    "expired": 97,
+    "win_rate": 33.7,
+    "win_rate_ci95": [
+     31.0,
+     36.5
+    ],
+    "avg_win_r": 1.64,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.85,
+    "expectancy_r": -0.095,
+    "expectancy_ci95": [
+     -0.169,
+     -0.021
+    ],
+    "p_value": 0.9943,
+    "avg_hold_minutes": 249.6,
+    "total_r": -108.97,
+    "max_drawdown_r": 109.74,
+    "max_consecutive_losses": 15,
+    "pnl": -156.78,
+    "reliable": true,
+    "sharpe_per_trade": -0.075,
+    "sortino_per_trade": -0.119,
+    "recovery_factor": -0.99,
+    "verdict": "Negative expectancy"
+   },
+   "validation": {
+    "signals": 367,
+    "open": 0,
+    "closed": 367,
+    "wins": 125,
+    "losses": 242,
+    "expired": 15,
+    "win_rate": 34.1,
+    "win_rate_ci95": [
+     29.4,
+     39.1
+    ],
+    "avg_win_r": 1.85,
+    "avg_loss_r": -0.99,
+    "profit_factor": 0.96,
+    "expectancy_r": -0.026,
+    "expectancy_ci95": [
+     -0.166,
+     0.114
+    ],
+    "p_value": 0.6417,
+    "avg_hold_minutes": 209.8,
+    "total_r": -9.5,
+    "max_drawdown_r": 36.45,
+    "max_consecutive_losses": 15,
+    "pnl": 77.06,
+    "reliable": true,
+    "sharpe_per_trade": -0.019,
+    "sortino_per_trade": -0.032,
+    "recovery_factor": -0.26,
+    "verdict": "Inconclusive"
+   },
+   "test": {
+    "signals": 397,
+    "open": 0,
+    "closed": 397,
+    "wins": 133,
+    "losses": 264,
+    "expired": 22,
+    "win_rate": 33.5,
+    "win_rate_ci95": [
+     29.0,
+     38.3
+    ],
+    "avg_win_r": 1.81,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.93,
+    "expectancy_r": -0.047,
+    "expectancy_ci95": [
+     -0.179,
+     0.085
+    ],
+    "p_value": 0.7563,
+    "avg_hold_minutes": 225.3,
+    "total_r": -18.62,
+    "max_drawdown_r": 45.22,
+    "max_consecutive_losses": 11,
+    "pnl": 41.35,
+    "reliable": true,
+    "sharpe_per_trade": -0.035,
+    "sortino_per_trade": -0.058,
+    "recovery_factor": -0.41,
+    "verdict": "Inconclusive"
+   },
+   "all": {
+    "signals": 1906,
+    "open": 0,
+    "closed": 1906,
+    "wins": 643,
+    "losses": 1263,
+    "expired": 134,
+    "win_rate": 33.7,
+    "win_rate_ci95": [
+     31.6,
+     35.9
+    ],
+    "avg_win_r": 1.71,
+    "avg_loss_r": -0.98,
+    "profit_factor": 0.89,
+    "expectancy_r": -0.072,
+    "expectancy_ci95": [
+     -0.131,
+     -0.013
+    ],
+    "p_value": 0.9918,
+    "avg_hold_minutes": 236.9,
+    "total_r": -137.09,
+    "max_drawdown_r": 149.98,
+    "max_consecutive_losses": 16,
+    "pnl": -38.37,
+    "reliable": true,
+    "sharpe_per_trade": -0.055,
+    "sortino_per_trade": -0.089,
+    "recovery_factor": -0.91,
+    "verdict": "Negative expectancy"
+   },
+   "q_value": 0.9949
+  }
+ },
+ "redundant_by_rule": [
+  "higher_tf"
+ ]
+}
